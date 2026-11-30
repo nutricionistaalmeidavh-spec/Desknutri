@@ -122,6 +122,9 @@ def patient_composition_figure(
     for pos, total in zip(x, totals):
         ax.annotate(f'{total:.1f} kg', (pos, total), xytext=(0, 8), textcoords='offset points', ha='center', fontsize=9, color=total_color, fontweight='bold')
 
+    valid_totals = [t for t in totals if t is not None]
+    if valid_totals:
+        ax.set_ylim(0, max(valid_totals) * 1.15)  # folga para a anotação do total
     ax.set_title('Composição corporal (kg)', loc='left', fontsize=11, fontweight='bold')
     ax.set_ylabel('kg')
     ax.set_xticks(x, _date_labels(rows))

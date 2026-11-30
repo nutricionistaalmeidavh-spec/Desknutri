@@ -283,6 +283,8 @@ class UiRefinementMixin:
                 layout.addWidget(patient_label, 1)
                 layout.addWidget(StatusBadge(appointment["status"]))
                 agenda_card.body.addWidget(row)
+            if len(consults) > 7:
+                agenda_card.body.addWidget(muted(f"+{len(consults) - 7} consultas hoje — veja a agenda completa."))
         else:
             agenda_card.body.addWidget(muted("Nenhuma consulta agendada para hoje."))
         operational.addWidget(agenda_card, 0, 0)
@@ -290,12 +292,16 @@ class UiRefinementMixin:
         pending_card = Card()
         pending_card.body.addWidget(section_title("Pendências clínicas"))
         if pending_actions:
-            for action in pending_actions[:6]:
+            for action in pending_actions[:4]:
                 title = QLabel(f"{action['patient_name']} • {action['title']}")
                 title.setWordWrap(True)
                 pending_card.body.addWidget(title)
                 if action.get("detail"):
-                    pending_card.body.addWidget(muted(action["detail"]))
+                    detail = muted(action["detail"])
+                    detail.setWordWrap(True)
+                    pending_card.body.addWidget(detail)
+            if len(pending_actions) > 4:
+                pending_card.body.addWidget(muted(f"+{len(pending_actions) - 4} pendências"))
         else:
             pending_card.body.addWidget(muted("Nenhuma pendência clínica ou operacional identificada."))
         operational.addWidget(pending_card, 0, 1)
@@ -309,14 +315,14 @@ class UiRefinementMixin:
         recent = patient_rows[:6]
         if recent:
             for patient in recent:
-                recent_card.body.addWidget(
-                    button(
-                        f"{patient['nome']}   •   {age_label(patient['data_nascimento'])}",
-                        lambda checked=False, pid=patient["id"]: self._open_patient_id(pid),
-                        variant="ghost",
-                        compact=True,
-                    )
+                patient_button = button(
+                    f"{patient['nome']}   •   {age_label(patient['data_nascimento'])}",
+                    lambda checked=False, pid=patient["id"]: self._open_patient_id(pid),
+                    variant="ghost",
+                    compact=True,
                 )
+                patient_button.setStyleSheet("text-align: left;")
+                recent_card.body.addWidget(patient_button)
         else:
             recent_card.body.addWidget(muted("Cadastre o primeiro paciente para começar."))
         operational.addWidget(recent_card, 1, 0)
@@ -620,6 +626,9 @@ class UiRefinementMixin:
         ag_header = self.ag_table.horizontalHeader()
         ag_header.setSectionResizeMode(QHeaderView.ResizeToContents)
         ag_header.setSectionResizeMode(3, QHeaderView.Stretch)
+        ag_header.setSectionResizeMode(5, QHeaderView.Fixed)
+        self.ag_table.setColumnWidth(5, 120)
+        self.ag_table.verticalHeader().setDefaultSectionSize(38)
         right.addWidget(self.ag_table, 1)
 
         self.agenda_empty = EmptyState(
@@ -696,8 +705,18 @@ class UiRefinementMixin:
                 appointment["duracao_min"],
             ]
             for column, value in enumerate(values):
-                self.ag_table.setItem(row_index, column, item(value))
-            self.ag_table.setCellWidget(row_index, 5, StatusBadge(appointment["status"]))
+                cell = item("" if column == 5 else value)
+                if column == 5:
+                    # O texto visível é o badge; o item guarda o valor só para leitores de tela.
+                    cell.setData(Qt.AccessibleTextRole, str(value))
+                self.ag_table.setItem(row_index, column, cell)
+            holder = QWidget()
+            holder_layout = QHBoxLayout(holder)
+            holder_layout.setContentsMargins(6, 0, 6, 0)
+            badge = StatusBadge(appointment["status"])
+            badge.setFixedHeight(24)
+            holder_layout.addWidget(badge, 0, Qt.AlignVCenter)
+            self.ag_table.setCellWidget(row_index, 5, holder)
         self._update_agenda_actions()
 
     def _has_agenda_selection(self):
