@@ -110,22 +110,24 @@ def patient_composition_figure(
 
     lean_bars = ax.bar(x, lean, width=width, color=lean_color, label='Massa livre de gordura (kg)', zorder=2)
     fat_bars = ax.bar(x, fat, width=width, bottom=lean, color=fat_color, label='Massa gorda (kg)', zorder=2)
-    total_line, = ax.plot(x, totals, color=total_color, marker='o', linewidth=1.8, label='Peso corporal total (kg)', zorder=3)
 
+    # Rótulos dentro das barras
     for bar, value in zip(lean_bars, lean):
         if value is not None:
             ax.text(bar.get_x() + bar.get_width()/2, value/2, f'{value:.1f}', ha='center', va='center', fontsize=8, color='white', fontweight='bold')
     for bar, base, value in zip(fat_bars, lean, fat):
         if value is not None:
             ax.text(bar.get_x() + bar.get_width()/2, base + value/2, f'{value:.1f}', ha='center', va='center', fontsize=8, color='#5E4721', fontweight='bold')
+    # Total acima de cada barra empilhada (sem linha sobreposta)
     for pos, total in zip(x, totals):
-        ax.annotate(f'{total:.1f}', (pos, total), xytext=(0, 8), textcoords='offset points', ha='center', fontsize=8, color=total_color, fontweight='bold')
+        ax.annotate(f'{total:.1f} kg', (pos, total), xytext=(0, 8), textcoords='offset points', ha='center', fontsize=9, color=total_color, fontweight='bold')
 
     ax.set_title('Composição corporal (kg)', loc='left', fontsize=11, fontweight='bold')
     ax.set_ylabel('kg')
     ax.set_xticks(x, _date_labels(rows))
     ax.grid(axis='y', alpha=.18, zorder=0)
-    ax.legend(handles=[lean_bars, fat_bars, total_line], loc='upper center', bbox_to_anchor=(.5, 1.02), ncol=3, frameon=False, fontsize=8)
+    # Legenda abaixo do gráfico para não competir com os dados
+    ax.legend(handles=[lean_bars, fat_bars], loc='upper center', bbox_to_anchor=(.5, -0.12), ncol=2, frameon=False, fontsize=9)
     return fig
 
 
@@ -151,7 +153,7 @@ def patient_weight_bmi_figure(assessments, *, weight_color='#A84770', bmi_color=
     ax2.set_ylabel('IMC')
     ax.set_xticks(x, _date_labels(rows))
     ax.grid(axis='y', alpha=.18)
-    ax.legend([weight_bars, bmi_bars], ['Peso (kg)', 'IMC'], loc='upper center', ncol=2, frameon=False, fontsize=8)
+    ax.legend([weight_bars, bmi_bars], ['Peso (kg)', 'IMC'], loc='upper center', bbox_to_anchor=(.5, -0.12), ncol=2, frameon=False, fontsize=9)
     ax.set_title('Peso e IMC', loc='left', fontsize=11, fontweight='bold')
     return fig
 
@@ -177,7 +179,7 @@ def patient_circumference_figure(assessments, *, waist_color='#A84770', hip_colo
     ax.set_ylabel('cm')
     ax.set_xticks(x, _date_labels(rows))
     ax.grid(axis='y', alpha=.18)
-    ax.legend(loc='upper center', ncol=2, frameon=False, fontsize=8)
+    ax.legend(loc='upper center', bbox_to_anchor=(.5, -0.12), ncol=2, frameon=False, fontsize=9)
     ax.set_title('Circunferências', loc='left', fontsize=11, fontweight='bold')
     return fig
 

@@ -187,6 +187,19 @@ class PatientHeader(QFrame):
 class TimelineItem(QFrame):
     """Item de timeline com data, título e detalhe opcional."""
 
+    @staticmethod
+    def _format_date(raw: str) -> str:
+        """Normaliza datas para DD/MM/AAAA independente do formato de entrada."""
+        if not raw:
+            return ""
+        for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%d/%m/%Y"):
+            try:
+                from datetime import datetime
+                return datetime.strptime(raw[:10], fmt).strftime("%d/%m/%Y")
+            except (ValueError, TypeError):
+                continue
+        return raw
+
     def __init__(self, event_date: str, title: str, detail: str = "", parent=None):
         super().__init__(parent)
         self.setObjectName("timelineItem")
@@ -200,7 +213,7 @@ class TimelineItem(QFrame):
         row.addWidget(marker)
         body = QVBoxLayout()
         body.setSpacing(2)
-        date_label = QLabel(event_date or "")
+        date_label = QLabel(self._format_date(event_date))
         date_label.setObjectName("timelineDate")
         title_label = QLabel(title or "Registro clínico")
         title_label.setObjectName("timelineTitle")

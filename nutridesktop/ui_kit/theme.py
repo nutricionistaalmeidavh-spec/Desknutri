@@ -215,7 +215,7 @@ QTableWidget::item:selected, QTableView::item:selected {{ background: {t.active}
 /* Cards e tipografia */
 QFrame#card {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QFrame#softCard {{ background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
-QFrame#comparisonCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 10px; }}
+QFrame#comparisonCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QLabel#pageTitle {{ font-size: 25px; font-weight: 800; color: {t.text}; }}
 QLabel#pageSubtitle, QLabel#muted {{ color: {t.text_muted}; }}
 QLabel#agendaFilterFeedback {{ background: {t.danger_soft}; color: {t.danger}; border: 1px solid {t.danger}; border-radius: 6px; padding: 7px 10px; }}
@@ -259,9 +259,10 @@ QCalendarWidget QAbstractItemView {{ background: {t.surface}; color: {t.text}; s
 
 /* Tabs, scroll e tooltip */
 QTabWidget::pane {{ border: 0; background: transparent; }}
-QTabBar::tab {{ color: {t.text_muted}; padding: 10px 14px; margin-right: 4px; border-bottom: 2px solid transparent; }}
-QTabBar::tab:hover {{ color: {t.text}; background: {t.hover}; }}
-QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; }}
+QTabBar {{ qproperty-drawBase: 0; }}
+QTabBar::tab {{ color: {t.text_muted}; padding: 10px 18px; margin-right: 2px; border-bottom: 2px solid transparent; background: transparent; }}
+QTabBar::tab:hover {{ color: {t.text}; background: {t.hover}; border-radius: {t.radius_sm}px {t.radius_sm}px 0 0; }}
+QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {t.border_strong}; min-height: 24px; border-radius: 5px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
