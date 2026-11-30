@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import Qt, QDate, QTimer
+from PySide6.QtCore import Qt, QDate, QLocale, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCalendarWidget,
+    QSizePolicy,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -346,8 +347,9 @@ class UiRefinementMixin:
             distribution.body.addWidget(muted("Os objetivos aparecerão após as consultas guiadas."))
         adherence = Card()
         adherence.body.addWidget(section_title("Adesão aos planos"))
-        adherence.body.addWidget(QLabel("—"))
-        adherence.body.addWidget(muted("Sem dados suficientes de acompanhamento para calcular adesão."))
+        adherence.body.addWidget(
+            EmptyState("Sem dados de adesão", "Os índices aparecerão após retornos com avaliação comparada.")
+        )
         insights.addWidget(distribution, 1)
         insights.addWidget(adherence, 1)
         v.addLayout(insights)
@@ -380,6 +382,7 @@ class UiRefinementMixin:
         self.patient_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.patient_table.setAccessibleName("Lista de pacientes")
         self.patient_table.verticalHeader().setVisible(False)
+        self.patient_table.setColumnHidden(0, True)
         header = self.patient_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
@@ -425,6 +428,10 @@ class UiRefinementMixin:
         super().refresh_patients()
         if not hasattr(self, "patient_table"):
             return
+        for row_index in range(self.patient_table.rowCount()):
+            birth = self.patient_table.item(row_index, 3)
+            if birth is not None:
+                birth.setText(self._display_date(birth.text()))
         count = self.patient_table.rowCount()
         query = self.patient_search.text().strip() if hasattr(self, "patient_search") else ""
         if hasattr(self, "patient_count"):
@@ -549,8 +556,13 @@ class UiRefinementMixin:
         self.ag_calendar = QCalendarWidget()
         self.ag_calendar.setObjectName("agendaCalendar")
         self.ag_calendar.setGridVisible(False)
+        self.ag_calendar.setLocale(QLocale(QLocale.Portuguese, QLocale.Brazil))
+        self.ag_calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        self.ag_calendar.setHorizontalHeaderFormat(QCalendarWidget.ShortDayNames)
+        self.ag_calendar.setFixedSize(340, 270)
+        self.ag_calendar.setSelectedDate(QDate.currentDate())
         self.ag_calendar.selectionChanged.connect(self._agenda_calendar_changed)
-        split.addWidget(self.ag_calendar, 1)
+        split.addWidget(self.ag_calendar, 0, Qt.AlignTop)
 
         right = QVBoxLayout()
         right.setSpacing(10)
@@ -588,6 +600,7 @@ class UiRefinementMixin:
         filter_layout.addStretch()
         filter_layout.addWidget(button("Filtrar", self.refresh_agenda, variant="secondary"))
         filter_layout.addWidget(button("Agendar", self.new_appointment, variant="primary"))
+        filters.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         right.addWidget(filters)
         self.agenda_feedback = QLabel("")
         self.agenda_feedback.setObjectName("agendaFilterFeedback")
@@ -603,6 +616,7 @@ class UiRefinementMixin:
         self.ag_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.ag_table.setAccessibleName("Consultas da agenda")
         self.ag_table.verticalHeader().setVisible(False)
+        self.ag_table.setColumnHidden(0, True)
         ag_header = self.ag_table.horizontalHeader()
         ag_header.setSectionResizeMode(QHeaderView.ResizeToContents)
         ag_header.setSectionResizeMode(3, QHeaderView.Stretch)
@@ -612,7 +626,7 @@ class UiRefinementMixin:
             "Nenhuma consulta no período",
             "Selecione outra data ou agende uma nova consulta.",
         )
-        right.addWidget(self.agenda_empty)
+        right.addWidget(self.agenda_empty, 1)
         self.agenda_selection_hint = QLabel("Selecione uma consulta para alterar o status.")
         self.agenda_selection_hint.setObjectName("muted")
         right.addWidget(self.agenda_selection_hint)

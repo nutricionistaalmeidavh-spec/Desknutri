@@ -271,6 +271,8 @@ class RefinedPatientDialog(CorePatientDialog):
                 child = old_header.takeAt(0)
                 widget = child.widget()
                 if widget:
+                    widget.hide()
+                    widget.setParent(None)
                     widget.deleteLater()
         self.patient_header = PatientHeader(
             on_new_consultation=self.open_guided_consultation,

@@ -74,9 +74,9 @@ def test_patient_evolution_card_uses_stacked_composition_as_primary_view(tmp_pat
     ax = card.canvas.figure.axes[0]
     # Três avaliações × duas parcelas empilhadas: massa livre + massa gorda.
     assert len(ax.patches) == 6
-    # A única linha é o peso corporal total sobre as barras.
-    assert len(ax.lines) == 1
-    assert len(ax.lines[0].get_ydata()) == 3
+    # O total é anotado acima de cada barra; sem linha sobreposta às barras.
+    assert len(ax.lines) == 0
+    assert len([t for t in ax.texts if t.get_text().endswith(" kg")]) == 3
     assert "Composição corporal" in ax.get_title(loc="left")
     card.deleteLater()
 
