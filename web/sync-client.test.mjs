@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import {createSyncClient} from './sync-client.mjs';
+async function contractTests(makeClient) {
+  let count=0;
+  const assert=(condition,label)=>{if(!condition)throw Error(label);};
+  const reject=async(fn,message)=>{let actual;try{await fn()}catch(e){actual=e.message}assert(actual===message,`expected ${message}; got ${actual}`);};
+  const id="a".repeat(32), token="b".repeat(64), op="c".repeat(32);
+  const calls=[]; let responder=()=>({status:200,data:{workspace:id,token,expires_at:2000000000}});
+  const mock=async(url,options)=>{calls.push({url,options});const r=responder(url,options);return {status:r.status,ok:r.status>=200&&r.status<300,json:async()=>r.data,arrayBuffer:async()=>new ArrayBuffer(0)};};
+  const client=makeClient(mock);
+  await reject(()=>client.pull(),"session_required"); count++;
+  const info=await client.login("demo",token);
+  assert(info.workspace===id&&!Object.hasOwn(info,"token")&&!Object.hasOwn(client.session(),"token"),"token must stay private"); count++;
+  assert(calls[0].url==="/api/v1/sync/account/login"&&calls[0].options.redirect==="error"&&calls[0].options.cache==="no-store"&&!calls[0].options.headers.Authorization,"same origin/no auth on login");count++;
+  responder=()=>({status:200,data:{changes:[{id,entity:"pacientes",version:1,sequence:2,deleted:false,payload:{values:{nome:"Teste"},refs:{}}}],cursor:2,more:false}});
+  const page=await client.pull(0);assert(page.cursor===2&&calls.at(-1).options.headers.Authorization===`Bearer ${token}`,"valid pull");count++;
+  responder=()=>({status:200,data:{changes:[],cursor:2,more:true}});await reject(()=>client.pull(2),"invalid_pull_response");count++;
+  const changes=[{id,operation_id:op,entity:"pacientes",base:0,deleted:false,payload:{values:{nome:"Teste"},refs:{}}}];
+  responder=()=>({status:200,data:{results:[{operation_id:op,status:"conflict",version:2}]}});
+  assert((await client.push(changes))[0].status==="conflict","conflict must not be accepted or retried");count++;
+  responder=()=>({status:200,data:{results:[{operation_id:id,status:"accepted",version:1}]}});
+  await reject(()=>client.push(changes),"invalid_push_response");count++;
+  await reject(()=>client.push([...changes,...changes]),"invalid_batch");count++;
+  responder=()=>({status:401,data:{error:"invalid_credentials"}});
+  await reject(()=>client.pull(),"sync_http_401");assert(client.session()===null,"expired session cleared");count++;
+  responder=()=>({status:200,data:{workspace:id,token,expires_at:2000000000}});
+  await client.login("demo",token);responder=()=>({status:503,data:{}});await reject(()=>client.logout(),"sync_http_503");assert(client.session()===null,"logout clears local session even if offline");count++;
+  let release;const delayed=new Promise(resolve=>{release=resolve});const other=makeClient(async()=>{await delayed;return{status:200,ok:true,json:async()=>({workspace:id,token,expires_at:2000000000})}});
+  const pending=other.login("demo",token);other.clearSession();release();await reject(()=>pending,"session_changed");assert(other.session()===null,"late login cannot restore cleared session");count++;
+  return count;
+}
+test('P1 browser contract', async () => { const total=await contractTests(createSyncClient); if(total!==11)throw Error('incomplete tests'); });
