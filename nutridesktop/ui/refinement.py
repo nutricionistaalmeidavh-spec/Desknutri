@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import Qt, QDate, QTimer
+from PySide6.QtCore import Qt, QDate, QLocale, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCalendarWidget,
+    QSizePolicy,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QScrollArea,
     QStackedWidget,
     QTableWidget,
     QTextEdit,
@@ -84,7 +86,6 @@ class UiRefinementMixin:
 
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(218)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(13, 16, 13, 12)
         sv.setSpacing(3)
@@ -122,7 +123,13 @@ class UiRefinementMixin:
         version.setObjectName("muted")
         profile_layout.addWidget(version)
         sv.addWidget(profile)
-        outer.addWidget(side)
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setObjectName("sidebarScroll")
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sidebar_scroll.setFixedWidth(218)
+        sidebar_scroll.setWidget(side)
+        outer.addWidget(sidebar_scroll)
 
         main = QWidget()
         main_layout = QVBoxLayout(main)
@@ -152,7 +159,12 @@ class UiRefinementMixin:
         main_layout.addWidget(topbar)
 
         self.stack = QStackedWidget()
-        main_layout.addWidget(self.stack, 1)
+        content_scroll = QScrollArea()
+        content_scroll.setObjectName("mainContentScroll")
+        content_scroll.setWidgetResizable(True)
+        content_scroll.setWidget(self.stack)
+        self.stack.currentChanged.connect(lambda _: content_scroll.verticalScrollBar().setValue(0))
+        main_layout.addWidget(content_scroll, 1)
         outer.addWidget(main, 1)
 
     def _shortcuts(self):
@@ -188,6 +200,7 @@ class UiRefinementMixin:
             self.show_page("Pacientes")
             if hasattr(self, "patient_search"):
                 self.patient_search.setText(query)
+                self.refresh_patients()
                 if len(patients) == 1 and self.patient_table.rowCount():
                     self.patient_table.selectRow(0)
             self._set_search_feedback(f"{len(patients)} paciente(s)")
@@ -282,6 +295,8 @@ class UiRefinementMixin:
                 layout.addWidget(patient_label, 1)
                 layout.addWidget(StatusBadge(appointment["status"]))
                 agenda_card.body.addWidget(row)
+            if len(consults) > 7:
+                agenda_card.body.addWidget(muted(f"+{len(consults) - 7} consultas hoje — veja a agenda completa."))
         else:
             agenda_card.body.addWidget(muted("Nenhuma consulta agendada para hoje."))
         operational.addWidget(agenda_card, 0, 0)
@@ -289,12 +304,16 @@ class UiRefinementMixin:
         pending_card = Card()
         pending_card.body.addWidget(section_title("Pendências clínicas"))
         if pending_actions:
-            for action in pending_actions[:6]:
+            for action in pending_actions[:4]:
                 title = QLabel(f"{action['patient_name']} • {action['title']}")
                 title.setWordWrap(True)
                 pending_card.body.addWidget(title)
                 if action.get("detail"):
-                    pending_card.body.addWidget(muted(action["detail"]))
+                    detail = muted(action["detail"])
+                    detail.setWordWrap(True)
+                    pending_card.body.addWidget(detail)
+            if len(pending_actions) > 4:
+                pending_card.body.addWidget(muted(f"+{len(pending_actions) - 4} pendências"))
         else:
             pending_card.body.addWidget(muted("Nenhuma pendência clínica ou operacional identificada."))
         operational.addWidget(pending_card, 0, 1)
@@ -308,14 +327,14 @@ class UiRefinementMixin:
         recent = patient_rows[:6]
         if recent:
             for patient in recent:
-                recent_card.body.addWidget(
-                    button(
-                        f"{patient['nome']}   •   {age_label(patient['data_nascimento'])}",
-                        lambda checked=False, pid=patient["id"]: self._open_patient_id(pid),
-                        variant="ghost",
-                        compact=True,
-                    )
+                patient_button = button(
+                    f"{patient['nome']}   •   {age_label(patient['data_nascimento'])}",
+                    lambda checked=False, pid=patient["id"]: self._open_patient_id(pid),
+                    variant="ghost",
+                    compact=True,
                 )
+                patient_button.setStyleSheet("text-align: left;")
+                recent_card.body.addWidget(patient_button)
         else:
             recent_card.body.addWidget(muted("Cadastre o primeiro paciente para começar."))
         operational.addWidget(recent_card, 1, 0)
@@ -346,8 +365,9 @@ class UiRefinementMixin:
             distribution.body.addWidget(muted("Os objetivos aparecerão após as consultas guiadas."))
         adherence = Card()
         adherence.body.addWidget(section_title("Adesão aos planos"))
-        adherence.body.addWidget(QLabel("—"))
-        adherence.body.addWidget(muted("Sem dados suficientes de acompanhamento para calcular adesão."))
+        adherence.body.addWidget(
+            EmptyState("Sem dados de adesão", "Sem dados suficientes de acompanhamento para calcular adesão.")
+        )
         insights.addWidget(distribution, 1)
         insights.addWidget(adherence, 1)
         v.addLayout(insights)
@@ -363,7 +383,12 @@ class UiRefinementMixin:
         toolbar = TableToolbar("Buscar paciente por nome")
         self.patient_search = toolbar.search
         self.patient_search.setAccessibleName("Buscar paciente por nome")
-        self.patient_search.textChanged.connect(self.refresh_patients)
+        self.patient_search_timer = QTimer(w)
+        self.patient_search_timer.setSingleShot(True)
+        self.patient_search_timer.setInterval(180)
+        self.patient_search_timer.timeout.connect(self.refresh_patients)
+        self.patient_search.textChanged.connect(self._schedule_patient_search)
+        self.patient_search.returnPressed.connect(self.refresh_patients)
         self.show_archived_patients = QCheckBox("Mostrar arquivados")
         self.show_archived_patients.setAccessibleName("Mostrar pacientes arquivados")
         self.show_archived_patients.toggled.connect(self.refresh_patients)
@@ -380,6 +405,7 @@ class UiRefinementMixin:
         self.patient_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.patient_table.setAccessibleName("Lista de pacientes")
         self.patient_table.verticalHeader().setVisible(False)
+        self.patient_table.setColumnHidden(0, True)
         header = self.patient_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
@@ -418,7 +444,15 @@ class UiRefinementMixin:
         self.refresh_patients()
         return w
 
+    def _schedule_patient_search(self):
+        self.patient_table.clearSelection()
+        self.patient_table.setEnabled(False)
+        self.patient_search_timer.start()
+
     def refresh_patients(self):
+        if hasattr(self, "patient_search_timer"):
+            self.patient_search_timer.stop()
+            self.patient_table.setEnabled(True)
         if hasattr(self, "patient_table"):
             # Uma busca/atualização nunca deve herdar a seleção de outro paciente.
             self.patient_table.clearSelection()
@@ -448,7 +482,7 @@ class UiRefinementMixin:
     def _sync_patient_actions(self):
         if not hasattr(self, "patient_table"):
             return
-        selected = self._has_patient_selection()
+        selected = self.patient_table.isEnabled() and self._has_patient_selection()
         archived = bool(
             getattr(self, "show_archived_patients", None)
             and self.show_archived_patients.isChecked()
@@ -463,7 +497,7 @@ class UiRefinementMixin:
             self.restore_patient_button.setVisible(archived)
 
     def _selected_patient(self):
-        if not self._has_patient_selection():
+        if not self.patient_table.isEnabled() or not self._has_patient_selection():
             return None
         row = self.patient_table.currentRow()
         return int(self.patient_table.item(row, 0).text())
@@ -525,7 +559,7 @@ class UiRefinementMixin:
         )
 
     def open_patient(self):
-        if not self._has_patient_selection():
+        if not self.patient_table.isEnabled() or not self._has_patient_selection():
             return
         if hasattr(self, "show_archived_patients") and self.show_archived_patients.isChecked():
             return  # Somente restauração é permitida na visualização de arquivados.
@@ -549,8 +583,13 @@ class UiRefinementMixin:
         self.ag_calendar = QCalendarWidget()
         self.ag_calendar.setObjectName("agendaCalendar")
         self.ag_calendar.setGridVisible(False)
+        self.ag_calendar.setLocale(QLocale(QLocale.Portuguese, QLocale.Brazil))
+        self.ag_calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        self.ag_calendar.setHorizontalHeaderFormat(QCalendarWidget.ShortDayNames)
+        self.ag_calendar.setFixedSize(340, 270)
+        self.ag_calendar.setSelectedDate(QDate.currentDate())
         self.ag_calendar.selectionChanged.connect(self._agenda_calendar_changed)
-        split.addWidget(self.ag_calendar, 1)
+        split.addWidget(self.ag_calendar, 0, Qt.AlignTop)
 
         right = QVBoxLayout()
         right.setSpacing(10)
@@ -588,6 +627,7 @@ class UiRefinementMixin:
         filter_layout.addStretch()
         filter_layout.addWidget(button("Filtrar", self.refresh_agenda, variant="secondary"))
         filter_layout.addWidget(button("Agendar", self.new_appointment, variant="primary"))
+        filters.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         right.addWidget(filters)
         self.agenda_feedback = QLabel("")
         self.agenda_feedback.setObjectName("agendaFilterFeedback")
@@ -603,16 +643,20 @@ class UiRefinementMixin:
         self.ag_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.ag_table.setAccessibleName("Consultas da agenda")
         self.ag_table.verticalHeader().setVisible(False)
+        self.ag_table.setColumnHidden(0, True)
         ag_header = self.ag_table.horizontalHeader()
         ag_header.setSectionResizeMode(QHeaderView.ResizeToContents)
         ag_header.setSectionResizeMode(3, QHeaderView.Stretch)
+        ag_header.setSectionResizeMode(5, QHeaderView.Fixed)
+        self.ag_table.setColumnWidth(5, 120)
+        self.ag_table.verticalHeader().setDefaultSectionSize(38)
         right.addWidget(self.ag_table, 1)
 
         self.agenda_empty = EmptyState(
             "Nenhuma consulta no período",
             "Selecione outra data ou agende uma nova consulta.",
         )
-        right.addWidget(self.agenda_empty)
+        right.addWidget(self.agenda_empty, 1)
         self.agenda_selection_hint = QLabel("Selecione uma consulta para alterar o status.")
         self.agenda_selection_hint.setObjectName("muted")
         right.addWidget(self.agenda_selection_hint)
@@ -682,8 +726,18 @@ class UiRefinementMixin:
                 appointment["duracao_min"],
             ]
             for column, value in enumerate(values):
-                self.ag_table.setItem(row_index, column, item(value))
-            self.ag_table.setCellWidget(row_index, 5, StatusBadge(appointment["status"]))
+                cell = item("" if column == 5 else value)
+                if column == 5:
+                    # O texto visível é o badge; o item guarda o valor só para leitores de tela.
+                    cell.setData(Qt.AccessibleTextRole, str(value))
+                self.ag_table.setItem(row_index, column, cell)
+            holder = QWidget()
+            holder_layout = QHBoxLayout(holder)
+            holder_layout.setContentsMargins(6, 0, 6, 0)
+            badge = StatusBadge(appointment["status"])
+            badge.setFixedHeight(24)
+            holder_layout.addWidget(badge, 0, Qt.AlignVCenter)
+            self.ag_table.setCellWidget(row_index, 5, holder)
         self._update_agenda_actions()
 
     def _has_agenda_selection(self):

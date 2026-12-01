@@ -57,11 +57,17 @@ def scrollable_workspace(widget: QWidget) -> QScrollArea:
     return area
 
 
+def br_date(value):
+    raw=str(value or '')
+    try:return datetime.strptime(raw[:10],'%Y-%m-%d').strftime('%d/%m/%Y')
+    except ValueError:return raw
+
+
 class PatientDialog(QDialog):
     def __init__(self,pid,parent=None):
         super().__init__(parent);self.pid=pid;self.pr=PatientRepository();self.ar=AssessmentRepository();self.pl=PlanRepository();self.fr=FoodRepository();self.docs=DocumentService();self.tr=TimelineRepository();self.anr=AnamnesisRepository();self.phr=PhotoRepository();self.rr=RecipeRepository();self.ag=AgendaRepository();self.gs=GrowthService();self.setWindowTitle('Prontuário • NutriDesk');self._fit_to_screen()
         root=QVBoxLayout(self);head=QHBoxLayout();self.title=QLabel();self.title.setStyleSheet('font-size:26px;font-weight:800');head.addWidget(self.title);self.header_meta=QLabel();self.header_meta.setStyleSheet('color:#697571');head.addWidget(self.header_meta);head.addStretch();head.addWidget(button('Nova consulta',self.open_guided_consultation,True));head.addWidget(button('Editar paciente',self.open_profile_editor));root.addLayout(head)
-        self.tabs=QTabWidget();root.addWidget(self.tabs, 1)
+        self.tabs=QTabWidget();self.tabs.setDocumentMode(True);self.tabs.tabBar().setExpanding(False);root.addWidget(self.tabs, 1)
         for label, widget in (
             ('Resumo', self.summary_tab()),
             ('Consulta', self.consultation_tab()),
@@ -72,7 +78,7 @@ class PatientDialog(QDialog):
         ):
             self.tabs.addTab(scrollable_workspace(widget), label)
         self.refresh_header()
-        self._refreshing_summary=False
+        self._summary_dirty=False
         self.tabs.currentChanged.connect(self._on_tab_changed)
     def _fit_to_screen(self):
         """Dimensiona a janela pela área útil, não pela resolução nominal."""
@@ -86,18 +92,17 @@ class PatientDialog(QDialog):
             min(800, max(300, usable.height() - 60)),
         )
 
-    def _on_tab_changed(self,index):
-        if index==0:self.refresh_summary_tab()
+    def _on_tab_changed(self, index):
+        if index == 0 and self._summary_dirty:
+            self.refresh_summary_tab()
+
     def refresh_summary_tab(self):
-        if not hasattr(self,'tabs') or getattr(self,'_refreshing_summary',False):return
-        self._refreshing_summary=True
-        try:
-            old=self.tabs.widget(0)
-            self.tabs.removeTab(0)
-            self.tabs.insertTab(0,scrollable_workspace(self.summary_tab()),'Resumo')
-            self.tabs.setCurrentIndex(0)
-            if old is not None:old.deleteLater()
-        finally:self._refreshing_summary=False
+        scroll = self.tabs.widget(0)
+        position = scroll.verticalScrollBar().value()
+        scroll.setWidget(self.summary_tab())
+        scroll.verticalScrollBar().setValue(position)
+        self._summary_dirty = False
+
     def refresh_header(self):
         p=self.pr.get(self.pid);self.title.setText(p['nome'] if p else 'Paciente')
         if p:self.header_meta.setText(f"{age_label(p['data_nascimento'])}  •  {'Feminino' if p['sexo']=='F' else 'Masculino'}  •  {p['telefone'] or 'sem telefone'}")
@@ -188,17 +193,25 @@ class PatientDialog(QDialog):
         f.addRow('',button('Salvar alterações',self.save_profile,True));return w
     def save_profile(self):
         try:
-            sex='F' if self.p_sex.currentText()=='Feminino' else 'M';birth=self.p_birth.date().toString('yyyy-MM-dd');self.pr.update(self.pid,nome=required_text(self.p_name.text(),'Nome'),sexo=sex,data_nascimento=birth,telefone=self.p_phone.text().strip(),email=email(self.p_email.text()),observacoes=self.p_obs.toPlainText().strip());self.refresh_header();QMessageBox.information(self,'Paciente','Cadastro atualizado.')
+            sex='F' if self.p_sex.currentText()=='Feminino' else 'M';birth=self.p_birth.date().toString('yyyy-MM-dd');self.pr.update(self.pid,nome=required_text(self.p_name.text(),'Nome'),sexo=sex,data_nascimento=birth,telefone=self.p_phone.text().strip(),email=email(self.p_email.text()),observacoes=self.p_obs.toPlainText().strip());self.refresh_header();self.refresh_summary_tab();QMessageBox.information(self,'Paciente','Cadastro atualizado.')
         except Exception as e:show_error(self,'Validação',e)
     def assessment_tab(self):
         w=QWidget();lay=QVBoxLayout(w);p=self.pr.get(self.pid);previous=self.ar.list(self.pid);last=previous[-1] if previous else None
-        form=QGridLayout();self.a_date=QDateEdit();self.a_date.setCalendarPopup(True);self.a_date.setDate(QDate.currentDate());self.a_weight=QLineEdit(str(last['peso']) if last and last['peso'] is not None else '');self.a_height=QLineEdit(str(last['altura_cm']) if last and last['altura_cm'] is not None else '');age=age_on(p['data_nascimento']) if p else None;self.a_age=QLabel(str(age) if age is not None else 'Cadastre a data de nascimento');self.a_activity=QComboBox();self.a_activity.addItems(['Sedentário','Levemente ativo','Moderadamente ativo','Muito ativo','Extremamente ativo']);self.a_adjust=QLineEdit('0');self.a_ptn=QLineEdit('1.2');self.a_lip=QLineEdit('30');self.a_method=QComboBox();self.a_method.addItems(['Estimativa antropométrica','Bioimpedância','Dobras cutâneas']);self.a_bia=QLineEdit();self.a_bia.setPlaceholderText('% gordura informado')
+        form=QGridLayout();form.setHorizontalSpacing(12);form.setVerticalSpacing(8);self.a_date=QDateEdit();self.a_date.setCalendarPopup(True);self.a_date.setDisplayFormat('dd/MM/yyyy');self.a_date.setDate(QDate.currentDate());self.a_weight=QLineEdit(str(last['peso']) if last and last['peso'] is not None else '');self.a_height=QLineEdit(str(last['altura_cm']) if last and last['altura_cm'] is not None else '');age=age_on(p['data_nascimento']) if p else None;self.a_age=QLabel(str(age) if age is not None else 'Cadastre a data de nascimento');self.a_activity=QComboBox();self.a_activity.addItems(['Sedentário','Levemente ativo','Moderadamente ativo','Muito ativo','Extremamente ativo']);self.a_adjust=QLineEdit('0');self.a_ptn=QLineEdit('1.2');self.a_lip=QLineEdit('30');self.a_method=QComboBox();self.a_method.addItems(['Estimativa antropométrica','Bioimpedância','Dobras cutâneas']);self.a_bia=QLineEdit();self.a_bia.setPlaceholderText('% gordura informado')
         fields=[('Data',self.a_date),('Peso kg',self.a_weight),('Altura cm',self.a_height),('Idade',self.a_age),('Atividade',self.a_activity),('Método corporal',self.a_method),('Bioimpedância %',self.a_bia),('Ajuste %',self.a_adjust),('Proteína g/kg',self.a_ptn),('Lipídios %',self.a_lip)]
-        for i,(label,x) in enumerate(fields):form.addWidget(QLabel(label),i//4*2,i%4);form.addWidget(x,i//4*2+1,i%4)
+        self.a_bia_label=None
+        for i,(label,x) in enumerate(fields):
+            lab=QLabel(label);form.addWidget(lab,i//4*2,i%4);form.addWidget(x,i//4*2+1,i%4)
+            if not isinstance(x, QLabel):
+                lab.setBuddy(x)
+                x.setAccessibleName(label)
+            if x is self.a_bia:self.a_bia_label=lab
+        for c in range(4):form.setColumnStretch(c,1)
+        self.a_bia_label.setVisible(False)
         lay.addLayout(form);self.fold_box=QGroupBox('Dobras cutâneas (mm)');fold=QGridLayout(self.fold_box);self.fold_fields={}
         for i,k in enumerate(['peitoral','axilar','triceps','subescapular','abdominal','suprailiaca','coxa','biceps','panturrilha']):
             x=QLineEdit();x.setPlaceholderText(k.title());self.fold_fields[k]=x;fold.addWidget(QLabel(k.replace('_',' ').title()),i//3*2,i%3);fold.addWidget(x,i//3*2+1,i%3)
-        self.fold_box.setVisible(False);self.a_method.currentTextChanged.connect(lambda t:self.fold_box.setVisible(t=='Dobras cutâneas'));self.a_bia.setVisible(False);self.a_method.currentTextChanged.connect(lambda t:self.a_bia.setVisible(t=='Bioimpedância'));lay.addWidget(self.fold_box);lay.addWidget(button('Calcular e salvar avaliação',self.save_assessment,True));self.ass_table=QTableWidget(0,7);self.ass_table.setHorizontalHeaderLabels(['ID','Data','Peso','IMC','% Gordura','VET','Versões']);self.ass_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.ass_table)
+        self.fold_box.setVisible(False);self.a_method.currentTextChanged.connect(lambda t:self.fold_box.setVisible(t=='Dobras cutâneas'));self.a_bia.setVisible(False);self.a_method.currentTextChanged.connect(lambda t:(self.a_bia.setVisible(t=='Bioimpedância'),self.a_bia_label.setVisible(t=='Bioimpedância')));lay.addWidget(self.fold_box);lay.addWidget(button('Calcular e salvar avaliação',self.save_assessment,True));self.ass_table=QTableWidget(0,7);self.ass_table.setHorizontalHeaderLabels(['ID','Data','Peso','IMC','% Gordura','VET','Versões']);self.ass_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.ass_table.verticalHeader().setVisible(False);self.ass_table.setColumnHidden(0,True);lay.addWidget(self.ass_table)
         row=QHBoxLayout();row.addWidget(button('Corrigir peso',self.revise_assessment));row.addWidget(button('Ver gráfico',self.show_chart));row.addStretch();lay.addLayout(row);self.refresh_assessments();return w
     def save_assessment(self):
         try:
@@ -215,11 +228,12 @@ class PatientDialog(QDialog):
             d.update({f'dobra_{k}':v for k,v in dobras.items() if k in {'triceps','biceps','subescapular','suprailiaca','abdominal','coxa','peitoral','axilar','panturrilha'}});self.ar.create(self.pid,d);self.a_age.setText(str(age));self.refresh_assessments()
         except Exception as e:show_error(self,'Avaliação',e)
     def refresh_assessments(self):
+        self._summary_dirty = True
         if not hasattr(self,'ass_table'):return
         rows=self.ar.list(self.pid);self.ass_table.setRowCount(len(rows))
         for r,a in enumerate(rows):
             rev=len(self.ar.revisions(a['id']))
-            for c,v in enumerate([a['id'],a['data'],a['peso'],round(a['imc'] or 0,1),round(a['pg_final'] or 0,1),round(a['vet'] or 0),rev]):self.ass_table.setItem(r,c,item(v))
+            for c,v in enumerate([a['id'],br_date(a['data']),a['peso'],round(a['imc'] or 0,1),round(a['pg_final'] or 0,1),round(a['vet'] or 0),rev]):self.ass_table.setItem(r,c,item(v))
     def revise_assessment(self):
         r=self.ass_table.currentRow()
         if r<0:return
@@ -237,12 +251,12 @@ class PatientDialog(QDialog):
         w=QWidget();lay=QHBoxLayout(w);left=QFormLayout();self.anam_fields={}
         for label in ['Queixa principal','Objetivo','Histórico clínico','Medicamentos e suplementos','Alergias/intolerâncias','Rotina alimentar','Sono e estresse','Atividade física','Hábito intestinal','Observações e conduta']:
             x=QTextEdit();x.setFixedHeight(55);left.addRow(label,x);self.anam_fields[label]=x
-        left.addRow('',button('Salvar nova versão',self.save_anam,True));lay.addLayout(left,3);self.anam_table=QTableWidget(0,3);self.anam_table.setHorizontalHeaderLabels(['ID','Versão','Data']);self.anam_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.anam_table.cellDoubleClicked.connect(lambda *_:self.load_anam());lay.addWidget(self.anam_table,1);self.refresh_anam();return w
+        left.addRow('',button('Salvar nova versão',self.save_anam,True));lay.addLayout(left,3);self.anam_table=QTableWidget(0,3);self.anam_table.setHorizontalHeaderLabels(['ID','Versão','Data']);self.anam_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.anam_table.verticalHeader().setVisible(False);self.anam_table.setColumnHidden(0,True);self.anam_table.cellDoubleClicked.connect(lambda *_:self.load_anam());lay.addWidget(self.anam_table,1);self.refresh_anam();return w
     def refresh_anam(self):
         if not hasattr(self,'anam_table'):return
         rows=self.anr.list(self.pid);self.anam_rows=rows;self.anam_table.setRowCount(len(rows))
         for r,a in enumerate(rows):
-            for c,v in enumerate([a['id'],a['versao'],a['data']]):self.anam_table.setItem(r,c,item(v))
+            for c,v in enumerate([a['id'],a['versao'],br_date(a['data'])]):self.anam_table.setItem(r,c,item(v))
     def save_anam(self):
         data={k:v.toPlainText().strip() for k,v in self.anam_fields.items()}
         if not any(data.values()):QMessageBox.information(self,'Anamnese','Preencha ao menos um campo.');return
@@ -253,7 +267,7 @@ class PatientDialog(QDialog):
         data=self.anr.data(self.anam_rows[r])
         for k,v in self.anam_fields.items():v.setPlainText(data.get(k,''))
     def photos_tab(self):
-        w=QWidget();lay=QVBoxLayout(w);lay.addWidget(button('Adicionar foto de evolução',self.add_photo,True));self.photo_table=QTableWidget(0,3);self.photo_table.setHorizontalHeaderLabels(['Data','Arquivo','Observação']);self.photo_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.photo_table);self.refresh_photos();return w
+        w=QWidget();lay=QVBoxLayout(w);lay.addWidget(button('Adicionar foto de evolução',self.add_photo,True));self.photo_table=QTableWidget(0,3);self.photo_table.setHorizontalHeaderLabels(['Data','Arquivo','Observação']);self.photo_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.photo_table.verticalHeader().setVisible(False);lay.addWidget(self.photo_table);self.refresh_photos();return w
     def add_photo(self):
         path,_=QFileDialog.getOpenFileName(self,'Foto','','Imagens (*.png *.jpg *.jpeg *.bmp)')
         if path:self.phr.add(self.pid,path);self.refresh_photos();self.refresh_timeline()
@@ -261,31 +275,33 @@ class PatientDialog(QDialog):
         if not hasattr(self,'photo_table'):return
         rows=self.phr.list(self.pid);self.photo_table.setRowCount(len(rows))
         for r,x in enumerate(rows):
-            for c,v in enumerate([x['data'],Path(x['caminho']).name,x['observacao']]):self.photo_table.setItem(r,c,item(v))
+            for c,v in enumerate([br_date(x['data']),Path(x['caminho']).name,x['observacao']]):self.photo_table.setItem(r,c,item(v))
     def timeline_tab(self):
-        w=QWidget();lay=QVBoxLayout(w);self.time_table=QTableWidget(0,3);self.time_table.setHorizontalHeaderLabels(['Data','Tipo','Evento']);self.time_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.time_table);self.refresh_timeline();return w
+        w=QWidget();lay=QVBoxLayout(w);self.time_table=QTableWidget(0,3);self.time_table.setHorizontalHeaderLabels(['Data','Tipo','Evento']);self.time_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.time_table.verticalHeader().setVisible(False);lay.addWidget(self.time_table);self.refresh_timeline();return w
     def refresh_timeline(self):
+        self._summary_dirty = True
         if not hasattr(self,'time_table'):return
         rows=self.tr.list(self.pid);self.time_table.setRowCount(len(rows))
         for r,e in enumerate(rows):
-            for c,v in enumerate([e.get('event_date'),e.get('event_type'),e.get('title')]):self.time_table.setItem(r,c,item(v))
+            for c,v in enumerate([br_date(e.get('event_date')),e.get('event_type'),e.get('title')]):self.time_table.setItem(r,c,item(v))
     def plan_tab(self):
-        w=QWidget();lay=QVBoxLayout(w);top=QHBoxLayout();self.plan_name=QLineEdit();self.plan_name.setPlaceholderText('Nome do plano');self.plan_vet=QLineEdit('2000');top.addWidget(self.plan_name,1);top.addWidget(self.plan_vet);top.addWidget(button('Novo plano',self.new_plan,True));lay.addLayout(top)
-        self.plan_table=QTableWidget(0,5);self.plan_table.setMaximumHeight(180);self.plan_table.setHorizontalHeaderLabels(['ID','Nome','Data','Versão','VET']);self.plan_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.plan_table)
-        foodrow=QHBoxLayout();self.food_query=QLineEdit();self.food_query.setPlaceholderText('Buscar alimento para adicionar');self.food_grams=QLineEdit('100');self.food_grams.setMaximumWidth(90);self.food_meal=QComboBox();self.food_meal.setEditable(True);self.food_meal.addItems(['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia']);foodrow.addWidget(self.food_query,1);foodrow.addWidget(self.food_grams);foodrow.addWidget(self.food_meal);foodrow.addWidget(button('Selecionar alimento',self.add_food,True));lay.addLayout(foodrow)
-        act=QHBoxLayout();act.addWidget(button('Nova versão',self.revise_plan));act.addWidget(button('Adicionar receita',self.add_recipe_to_plan));act.addWidget(button('Salvar substituição',self.save_plan_substitution));act.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True));act.addWidget(button('Metas macro',self.set_macro_targets));act.addWidget(button('Aplicar DRI',self.apply_dri));act.addWidget(button('Distribuir VET',self.set_meal_pct));act.addWidget(button('Marcar plano como enviado',self.mark_plan_sent));act.addStretch();lay.addLayout(act)
+        w=QWidget();lay=QVBoxLayout(w);top=QHBoxLayout();self.plan_name=QLineEdit();self.plan_name.setPlaceholderText('Nome do plano');self.plan_name.setAccessibleName('Nome do plano');self.plan_vet=QLineEdit('2000');self.plan_vet.setAccessibleName('Valor energético total em kcal');top.addWidget(self.plan_name,1);top.addWidget(self.plan_vet);top.addWidget(button('Novo plano',self.new_plan,True));lay.addLayout(top)
+        self.plan_table=QTableWidget(0,5);self.plan_table.setMaximumHeight(180);self.plan_table.setHorizontalHeaderLabels(['ID','Nome','Data','Versão','VET']);self.plan_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_table.verticalHeader().setVisible(False);self.plan_table.setColumnHidden(0,True);lay.addWidget(self.plan_table)
+        foodrow=QHBoxLayout();self.food_query=QLineEdit();self.food_query.setPlaceholderText('Buscar alimento para adicionar');self.food_grams=QLineEdit('100');self.food_grams.setAccessibleName('Quantidade de alimento em gramas');self.food_grams.setMaximumWidth(90);self.food_meal=QComboBox();self.food_meal.setEditable(True);self.food_meal.addItems(['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia']);foodrow.addWidget(self.food_query,1);foodrow.addWidget(self.food_grams);foodrow.addWidget(self.food_meal);foodrow.addWidget(button('Selecionar alimento',self.add_food,True));lay.addLayout(foodrow)
+        act=QHBoxLayout();act.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True));act.addWidget(button('Nova versão',self.revise_plan));act.addWidget(button('Adicionar receita',self.add_recipe_to_plan));act.addWidget(button('Salvar substituição',self.save_plan_substitution));act.addStretch();act2=QHBoxLayout();act2.addWidget(button('Metas macro',self.set_macro_targets,variant='ghost'));act2.addWidget(button('Aplicar DRI',self.apply_dri,variant='ghost'));act2.addWidget(button('Distribuir VET',self.set_meal_pct,variant='ghost'));act2.addWidget(button('Marcar plano como enviado',self.mark_plan_sent,variant='ghost'));act2.addStretch();lay.addLayout(act);lay.addLayout(act2)
         self.plan_total=Card(soft=True);self.plan_total_label=QLabel('Selecione um plano para ver o resumo.');self.plan_total.body.addWidget(self.plan_total_label);lay.addWidget(self.plan_total)
-        self.plan_items=QTableWidget(0,5);self.plan_items.setHorizontalHeaderLabels(['Refeição','Item','Quantidade','kcal','Origem']);self.plan_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.plan_items);self.plan_table.itemSelectionChanged.connect(self.refresh_plan_summary);self.refresh_plans();return w
+        self.plan_items=QTableWidget(0,5);self.plan_items.setHorizontalHeaderLabels(['Refeição','Item','Quantidade','kcal','Origem']);self.plan_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_items.verticalHeader().setVisible(False);lay.addWidget(self.plan_items);self.plan_table.itemSelectionChanged.connect(self.refresh_plan_summary);self.refresh_plans();return w
     def selected_plan_id(self):
         r=self.plan_table.currentRow();return int(self.plan_table.item(r,0).text()) if r>=0 else None
     def new_plan(self):
         try:self.pl.create(self.pid,required_text(self.plan_name.text(),'Nome do plano'),number(self.plan_vet.text(),'VET',0,10000));self.refresh_plans()
         except Exception as e:show_error(self,'Plano',e)
     def refresh_plans(self):
+        self._summary_dirty = True
         if not hasattr(self,'plan_table'):return
         rows=self.pl.list(self.pid);self.plan_table.setRowCount(len(rows))
         for r,p in enumerate(rows):
-            for c,v in enumerate([p['id'],p['nome'],p['data'],p['version_no'],p['vet_meta']]):self.plan_table.setItem(r,c,item(v))
+            for c,v in enumerate([p['id'],p['nome'],br_date(p['data']),p['version_no'],p['vet_meta']]):self.plan_table.setItem(r,c,item(v))
         if rows:self.plan_table.selectRow(0)
     def add_food(self):
         pid=self.selected_plan_id()
@@ -317,6 +333,7 @@ class PatientDialog(QDialog):
         if QMessageBox.question(self,'Plano alimentar',f"Confirmar entrega de {plan['nome']} (versão {plan['version_no']}) para consulta de {pending['data']}?")!=QMessageBox.Yes:return
         try:
             self.ag.mark_latest_plan_sent(self.pid,plan_id=plan_id)
+            self.refresh_timeline()
             QMessageBox.information(self,'Plano alimentar','Entrega registrada com plano e versão vinculados à consulta.')
         except Exception as e:show_error(self,'Plano alimentar',e)
     def save_plan_substitution(self):
@@ -351,7 +368,7 @@ class PatientDialog(QDialog):
         labels=[f"{r['id']} - {r['nome']}" for r in recipes];choice,ok=QInputDialog.getItem(self,'Receita','Receita',labels,0,False)
         if ok:
             rid=int(choice.split(' - ',1)[0]);portions,ok2=QInputDialog.getDouble(self,'Porções','Quantidade de porções',1,0.1,20,1)
-            if ok2:self.pl.add_recipe(pid,self.food_meal.text().strip() or 'Refeição',rid,portions);self.refresh_plan_summary()
+            if ok2:self.pl.add_recipe(pid,self.food_meal.currentText().strip() or 'Refeição',rid,portions);self.refresh_plan_summary()
     def set_macro_targets(self):
         pid=self.selected_plan_id()
         if not pid:return
@@ -387,7 +404,7 @@ class PatientDialog(QDialog):
         pct,ok=QInputDialog.getDouble(self,'Distribuição','% do VET para esta refeição',25,0,100,1)
         if ok:self.pl.set_meal_distribution(pid,meal,pct);QMessageBox.information(self,'Plano','Distribuição salva.')
     def documents_tab(self):
-        w=QWidget();lay=QVBoxLayout(w);lay.addWidget(button('Importar documento para pasta gerenciada',self.import_doc,True));self.doc_table=QTableWidget(0,4);self.doc_table.setHorizontalHeaderLabels(['ID','Tipo','Arquivo','Integridade']);self.doc_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);lay.addWidget(self.doc_table);self.refresh_docs();return w
+        w=QWidget();lay=QVBoxLayout(w);lay.addWidget(button('Importar documento para pasta gerenciada',self.import_doc,True));self.doc_table=QTableWidget(0,4);self.doc_table.setHorizontalHeaderLabels(['ID','Tipo','Arquivo','Integridade']);self.doc_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.doc_table.verticalHeader().setVisible(False);self.doc_table.setColumnHidden(0,True);lay.addWidget(self.doc_table);self.refresh_docs();return w
     def import_doc(self):
         p,_=QFileDialog.getOpenFileName(self,'Documento');
         if p:self.docs.import_file(self.pid,p);self.refresh_docs();self.refresh_timeline()

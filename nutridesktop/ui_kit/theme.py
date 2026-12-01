@@ -66,7 +66,7 @@ THEMES = {
         topbar_bg="#FFFFFF",
         text="#2D272A",
         text_secondary="#62585D",
-        text_muted="#92878C",
+        text_muted="#72646C",
         border="#EEDDE5",
         border_strong="#DDBFCD",
         accent="#A84770",
@@ -130,7 +130,7 @@ THEMES = {
         topbar_bg="#FFFFFF",
         text="#18302E",
         text_secondary="#55706C",
-        text_muted="#738883",
+        text_muted="#556E68",
         border="#D6E5E1",
         border_strong="#B8D1CB",
         accent="#0F8074",
@@ -171,6 +171,8 @@ QLabel#navSection {{ color: {t.text_muted}; font-size: 10px; font-weight: 700; p
 QFrame#topbar {{ background: {t.topbar_bg}; border-bottom: 1px solid {t.border}; }}
 QLabel#topbarContext {{ color: {t.text_secondary}; font-size: 12px; font-weight: 650; }}
 QLabel#topbarResult {{ color: {t.text_muted}; font-size: 11px; }}
+QScrollArea#sidebarScroll {{ background: {t.sidebar_bg}; border: 0; }}
+QScrollArea#mainContentScroll {{ background: {t.bg}; border: 0; }}
 QFrame#sidebarProfile {{ background: transparent; border-top: 1px solid {t.border}; }}
 QLineEdit#globalSearch {{ background: {t.surface}; min-height: 20px; }}
 
@@ -215,7 +217,7 @@ QTableWidget::item:selected, QTableView::item:selected {{ background: {t.active}
 /* Cards e tipografia */
 QFrame#card {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QFrame#softCard {{ background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
-QFrame#comparisonCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 10px; }}
+QFrame#comparisonCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QLabel#pageTitle {{ font-size: 25px; font-weight: 800; color: {t.text}; }}
 QLabel#pageSubtitle, QLabel#muted {{ color: {t.text_muted}; }}
 QLabel#agendaFilterFeedback {{ background: {t.danger_soft}; color: {t.danger}; border: 1px solid {t.danger}; border-radius: 6px; padding: 7px 10px; }}
@@ -259,9 +261,10 @@ QCalendarWidget QAbstractItemView {{ background: {t.surface}; color: {t.text}; s
 
 /* Tabs, scroll e tooltip */
 QTabWidget::pane {{ border: 0; background: transparent; }}
-QTabBar::tab {{ color: {t.text_muted}; padding: 10px 14px; margin-right: 4px; border-bottom: 2px solid transparent; }}
-QTabBar::tab:hover {{ color: {t.text}; background: {t.hover}; }}
-QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; }}
+QTabBar {{ qproperty-drawBase: 0; }}
+QTabBar::tab {{ color: {t.text_muted}; padding: 10px 18px; margin-right: 2px; border-bottom: 2px solid transparent; background: transparent; }}
+QTabBar::tab:hover {{ color: {t.text}; background: {t.hover}; border-radius: {t.radius_sm}px {t.radius_sm}px 0 0; }}
+QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {t.border_strong}; min-height: 24px; border-radius: 5px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}

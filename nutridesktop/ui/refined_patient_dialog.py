@@ -78,7 +78,7 @@ class ComparisonStatCard(QFrame):
         delta = last - first
         suffix = f" {unit}" if unit else ""
         sign = "+" if delta > 0 else ""
-        arrow = "↑" if delta > 0 else "↓" if delta < 0 else "→"
+        arrow = "↑" if delta > 0 else "↓" if delta < 0 else "="
         return f"{arrow} {sign}{delta:.1f}{suffix}"
 
 
@@ -215,7 +215,7 @@ class PatientEvolutionCard(Card):
         # 'tight_layout' recalculado após o resize do QTabWidget em notebooks
         # comprimía o rodapé do canvas; reserve espaço real às datas no eixo X.
         fig.set_layout_engine(None)
-        fig.subplots_adjust(left=.10, right=.91, top=.82, bottom=.23)
+        fig.subplots_adjust(left=.10, right=.91, top=.88, bottom=.22)
         fig.patch.set_facecolor(tokens.surface)
         for ax in fig.axes:
             ax.set_facecolor(tokens.surface)
@@ -271,6 +271,8 @@ class RefinedPatientDialog(CorePatientDialog):
                 child = old_header.takeAt(0)
                 widget = child.widget()
                 if widget:
+                    widget.hide()
+                    widget.setParent(None)
                     widget.deleteLater()
         self.patient_header = PatientHeader(
             on_new_consultation=self.open_guided_consultation,
@@ -333,6 +335,7 @@ class RefinedPatientDialog(CorePatientDialog):
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
         grid.addWidget(
             StatCard(
                 "Peso",

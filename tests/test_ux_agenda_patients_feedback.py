@@ -1,6 +1,7 @@
 """Regressões de usabilidade em pacientes e agenda; execução Qt offscreen na CI."""
 from __future__ import annotations
 
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -149,7 +150,12 @@ def test_patient_search_clears_old_selection_and_explains_zero_results():
 
     harness.patient_table.selectRow(0)
     assert harness.open_patient_button.isEnabled()
+    harness.patient_search.setText("Br")
     harness.patient_search.setText("Bruna")
+    assert not harness.open_patient_button.isEnabled()
+    assert not harness.patient_table.isEnabled()
+    assert harness.patient_table.rowCount() == 2
+    QTest.qWait(250)
     assert harness.patient_table.rowCount() == 1
     assert harness.patient_count.text() == "1 paciente encontrado"
     assert not harness.open_patient_button.isEnabled()
@@ -158,6 +164,7 @@ def test_patient_search_clears_old_selection_and_explains_zero_results():
     assert harness.opened == [2]
 
     harness.patient_search.setText("Inexistente")
+    QTest.qWait(250)
     assert harness.patient_table.rowCount() == 0
     assert harness.patient_empty.title_label.text() == "Nenhum resultado para a busca"
     assert not harness.open_patient_button.isEnabled()
