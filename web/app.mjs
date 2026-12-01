@@ -1,40 +1,316 @@
-import {createSyncClient} from './sync-client.mjs';
-import {createRecordView} from './record-view.mjs';
-const client=createSyncClient(),store=createRecordView(client),root=document.getElementById('app');
-const NAV=['Dashboard','Pacientes','Agenda','Biblioteca','Atualizações','Exportações','Suporte','Configurações'];
-const TABS=['Resumo','Consulta','Avaliações','Plano alimentar','Evolução','Arquivos'];
-const THEMES=[["premium-rose-healthcare","Clínico rosé"],["professional-data-clinic","Profissional escuro"],["premium-soft-healthcare","Clínico verde (legado)"]];
-let page='Dashboard',selected=null,tab='Resumo',query='',library='Alimentos',status='',timer=null,refreshing=false;
-const val=r=>r.payload?.values??{},ref=(r,k)=>r.payload?.refs?.[k],date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):v??'—';
-function el(tag,text='',cls=''){const n=document.createElement(tag);if(text!==''&&text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;}
-function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;}
-function card(title,...nodes){const n=el('section','','card');n.append(el('h2',title),...nodes);return n;}
-function grid(...nodes){const n=el('div','','grid');n.append(...nodes);return n;}
-function metric(t,v,d){return card(t,el('div',v,'metric'),el('div',d,'muted'));}
-function table(headers,rows){const wrap=el('div','','tablewrap'),t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');headers.forEach(h=>tr.append(el('th',h)));head.append(tr);for(const row of rows){const tr=el('tr');for(const v of row){const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=v==null||v===''?'—':String(v);tr.append(td);}body.append(tr);}if(!rows.length){const tr=el('tr'),td=el('td','Nenhum registro sincronizado.','muted');td.colSpan=headers.length;tr.append(td);body.append(tr);}t.append(head,body);wrap.append(t);return wrap;}
-function go(p){page=p;selected=null;query='';render();}
-function openPatient(id){page='Pacientes';selected=id;tab='Resumo';render();}
-function patients(){return store.list('pacientes').filter(r=>!val(r).arquivado_em);}
-function patientName(r){const p=store.patient(ref(r,'paciente_id'));return p?val(p).nome:'Paciente não disponível';}
-function day(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
-function title(t,s){const n=el('div');n.append(el('h1',t),el('div',s,'muted'));return n;}
-function rows(records,fields){return records.map(r=>fields.map(k=>['data','data_nascimento','event_date'].includes(k)?date(val(r)[k]):val(r)[k]));}
-function dashboard(c){c.append(title('Dashboard','Agenda, pendências e retornos primeiro; indicadores gerenciais em segundo plano.'));const ps=patients(),a=store.list('consultas'),today=day(),todayRows=a.filter(r=>val(r).data===today),future=new Date();future.setDate(future.getDate()+7);const up=a.filter(r=>val(r).data>today&&val(r).data<=day(future));
-c.append(grid(metric('Consultas de hoje',todayRows.length,'Agenda do dia'),metric('Pacientes ativos',ps.length,'Prontuários cadastrados'),metric('Retornos próximos',up.length,'Próximos 7 dias'),metric('Pendências','—','Cálculo clínico não portado')),grid(card('Agenda de hoje',table(['Hora','Paciente','Status'],todayRows.map(r=>[val(r).hora,patientName(r),val(r).status]))),card('Pendências clínicas',el('p','Regras clínicas ainda não portadas.','muted')),card('Pacientes recentes',...ps.slice().sort((a,b)=>String(val(b).atualizado_em??'').localeCompare(String(val(a).atualizado_em??''))).slice(0,6).map(r=>button(val(r).nome,()=>openPatient(r.id)))),card('Próximos retornos',table(['Data','Hora','Paciente'],up.map(r=>[date(val(r).data),val(r).hora,patientName(r)])))),grid(card('Distribuição de objetivos',el('p','Cálculo em validação.','muted')),card('Adesão aos planos',el('p','Sem cálculo clínico portado.','muted'))));}
-function patientList(c){c.append(title('Pacientes','Prontuário longitudinal, avaliações, planos e evolução em um único workspace.'));const filter=el('input');filter.placeholder='Buscar paciente por nome';filter.value=query;filter.setAttribute('aria-label','Buscar paciente');const result=el('div');function update(){query=filter.value;result.replaceChildren(table(['Nome','Sexo','Nascimento','Telefone','Prontuário'],patients().filter(r=>String(val(r).nome??'').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))).map(r=>[val(r).nome,val(r).sexo,date(val(r).data_nascimento),val(r).telefone,button('Abrir prontuário',()=>openPatient(r.id))])));}filter.addEventListener('input',update);update();c.append(filter,result);}
-function recordTable(c,entity,h,f){c.append(table(h,rows(store.related(entity,selected),f)));}
-function patient(c){const p=store.patient(selected);if(!p){c.append(button('Voltar',()=>go('Pacientes')),el('p','Prontuário não disponível.'));return;}const v=val(p);c.append(button('Voltar aos pacientes',()=>go('Pacientes')),title(v.nome,[v.sexo,date(v.data_nascimento),v.telefone].filter(Boolean).join(' • ')));const tabs=el('div','','tabs');for(const t of TABS)tabs.append(button(t,()=>{tab=t;render();},t===tab?'primary':''));c.append(tabs);
-if(tab==='Resumo'){c.append(card('Dados do paciente',el('p',v.email??'—'),el('p',v.observacoes??'')),card('Linha do tempo',table(['Data','Evento'],rows(store.related('timeline_events',selected),['event_date','title']))));}
-if(tab==='Consulta'){c.append(card('Consulta guiada',el('p','Histórico sincronizado; edição ainda indisponível.','muted')));recordTable(c,'consultas',['Data','Hora','Tipo','Status','Objetivo'],['data','hora','tipo','status','objetivo']);recordTable(c,'anamneses_paciente',['Data','Tipo','Versão'],['data','tipo','versao']);}
-if(tab==='Avaliações')recordTable(c,'avaliacoes',['Data','Peso','IMC','Gordura corporal'],['data','peso','imc','pg_final']);
-if(tab==='Plano alimentar')recordTable(c,'planos',['Nome','Data','VET meta','Status'],['nome','data','vet_meta','status']);
-if(tab==='Evolução'){c.append(card('Evolução longitudinal',el('p','Histórico de medidas; gráficos e cálculos clínicos aguardam paridade.','muted')));recordTable(c,'avaliacoes',['Data','Peso','IMC','% Gordura'],['data','peso','imc','pg_final']);}
-if(tab==='Arquivos'){recordTable(c,'documentos_paciente',['Data','Tipo','Arquivo'],['data','tipo','nome_arquivo']);c.append(el('p','Abertura de anexos ainda não liberada.','muted'));}}
-function agenda(c){c.append(title('Agenda','Consultas e retornos sincronizados'));const records=store.list('consultas').sort((a,b)=>String(val(a).data).localeCompare(String(val(b).data)));c.append(table(['Data','Hora','Paciente','Tipo','Status','Duração'],records.map(r=>[date(val(r).data),val(r).hora,patientName(r),val(r).tipo,val(r).status,val(r).duracao_min])));}
-const catalog={'Alimentos':['alimentos',['Descrição','kcal','Proteína','Carboidrato','Lipídios','Origem'],['descricao','kcal','proteina','carboidrato','lipideos','origem']],'Receitas':['receitas',['Nome','Categoria','Porções'],['nome','categoria','porcoes']],'Templates':['document_templates',['Nome','Tipo'],['nome','tipo']],'Protocolos':['clinical_protocols',['Título','Versão','Fonte'],['titulo','versao','fonte']]};
-function libraryPage(c){c.append(title('Biblioteca','Alimentos, receitas, templates e protocolos'));const tabs=el('div','','tabs');for(const t of [...Object.keys(catalog),'Central de importação'])tabs.append(button(t,()=>{library=t;render();},t===library?'primary':''));c.append(tabs);if(!catalog[library]){c.append(el('p','Importação permanece no desktop.'));return;}const [entity,h,f]=catalog[library];c.append(table(h,rows(store.list(entity),f)));}
-async function refresh(){if(refreshing)return;refreshing=true;try{await store.refresh();status='Dados sincronizados • '+new Date().toLocaleTimeString('pt-BR');}catch{status='Não foi possível atualizar; última leitura preservada enquanto a sessão estiver ativa.';if(!client.session())store.clear();}finally{refreshing=false;render();}}
-async function logout(){clearInterval(timer);timer=null;store.clear();root.replaceChildren();try{await client.logout();}catch{}finally{client.clearSession();store.clear();status='';selected=null;page='Dashboard';render();}}
-function login(){const box=el('main','','login card'),form=el('form');box.append(el('div','NutriDesk','brand'),title('Acesso técnico','Prévia de leitura — não é o login final.'),el('p','Use apenas conta de teste e credencial P1 já derivada. O algoritmo de senha original ainda precisa ser recuperado.','notice'));const user=el('input'),credential=el('input');user.required=true;user.autocomplete='username';credential.type='password';credential.required=true;credential.autocomplete='off';const u=el('label','Usuário P1'),p=el('label','Credencial derivada (64 hex)');u.append(user);p.append(credential);const submit=el('button','Entrar','primary');submit.type='submit';const message=el('div','','error');message.setAttribute('role','status');form.append(u,p,submit,message);form.addEventListener('submit',async e=>{e.preventDefault();submit.disabled=true;const secret=credential.value;credential.value='';try{store.clear();await client.login(user.value,secret);await client.verifySession();render();await refresh();if(client.session())timer=setInterval(refresh,60000);}catch{client.clearSession();store.clear();render();root.querySelector('[role=status]').textContent='Não foi possível autenticar a conta de teste.';}});box.append(form);root.append(box);}
-function render(){root.replaceChildren();if(!client.session()){clearInterval(timer);timer=null;login();return;}const shell=el('div','','shell'),side=el('aside','','sidebar'),main=el('main','','main'),top=el('div','','topbar'),c=el('div','','content');side.append(el('div','NutriDesk','brand'));for(const p of NAV)side.append(button(p,()=>go(p),'nav'+(page===p?' active':'')));side.append(el('small','Prévia técnica 6.5.6','muted'));const search=el('input');search.placeholder='Buscar paciente ou tela…';search.setAttribute('aria-label','Busca global');search.addEventListener('keydown',e=>{if(e.key==='Enter'){page='Pacientes';selected=null;query=search.value;render();}});const theme=el('select');theme.setAttribute('aria-label','Tema');for(const [key,label] of THEMES){const o=el('option',label);o.value=key;theme.append(o);}theme.value=document.body.dataset.theme;theme.addEventListener('change',()=>document.body.dataset.theme=theme.value);top.append(search,theme,button('Atualizar',refresh),button('Sair',logout));const notice=el('div','Prévia de leitura, sem gravações clínicas. '+status,'notice');notice.setAttribute('role','status');c.append(notice);if(page==='Dashboard')dashboard(c);else if(page==='Pacientes')selected?patient(c):patientList(c);else if(page==='Agenda')agenda(c);else if(page==='Biblioteca')libraryPage(c);else c.append(title(page,'Recursos específicos do desktop ainda não portados.'));main.append(top,c);shell.append(side,main);root.append(shell);}
-window.addEventListener('online',()=>{if(client.session())refresh();});window.addEventListener('pagehide',()=>{clearInterval(timer);client.clearSession();store.clear();root.replaceChildren();});window.addEventListener('pageshow',e=>{if(e.persisted)render();});render();
+import {createSyncClient} from "./sync-client.mjs";
+import {createRecordView} from "./record-view.mjs";
+import {deriveCredential, randomId} from "./credentials.mjs";
+import {workspace} from "./workspace.mjs";
+import {el, button, layout, toolbar, muted, card, heading, field, vals, date} from "./ui.mjs";
+
+const client=createSyncClient(),store=createRecordView(client),root=document.getElementById("app");
+const navItems=[["Dashboard","▤"],["Pacientes","♙"],["Agenda","▦"],["Biblioteca","▥"],
+    ["Atualizações","↻"],["Exportações","⇩"],["Suporte","?"],["Configurações","⚙"]];
+const themes=[["premium-rose-healthcare","Clínico rosé"],["professional-data-clinic","Profissional escuro"],
+    ["premium-soft-healthcare","Clínico verde (legado)"]];
+let page="Dashboard", patientId=null, activeTab="Resumo", libraryTab="Alimentos";
+let status="", timer, syncing, pendingWrite=null, pendingBatch=null, atomicReady=false, menuOpen=false, installPrompt, noticeTimer;
+let sendingBatch=false;
+
+const notify=message=>{
+    const notice=document.getElementById("notice");
+    notice.textContent=message;notice.hidden=false;clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(()=>{notice.hidden=true;},5000);
+};
+const messages={400:"Revise os dados informados.",401:"Usuário, senha ou sessão inválidos.",
+    403:"A operação não está disponível nesta conta.",404:"Registro ou arquivo indisponível.",
+    409:"O nome de usuário já está em uso.",413:"Arquivo ou registro acima do tamanho permitido.",
+    429:"Muitas tentativas. Aguarde alguns minutos."};
+function friendly(error) {
+    if (messages[error.status]) return messages[error.status];
+    if (error.status>=500 || error instanceof TypeError) return "Não foi possível acessar o servidor. Tente novamente.";
+    if (/^[a-z_]+$/.test(error.message)) return "Não foi possível concluir a operação. Atualize a sessão e tente novamente.";
+    return error.message || "Falha ao concluir a operação.";
+}
+function clear() {
+    client.clearSession();
+    store.clear();
+    document.querySelectorAll("dialog,.print-output").forEach(element=>element.remove());
+    clearInterval(timer); timer=null;pendingWrite=null;pendingBatch=null;atomicReady=false;
+    page="Dashboard";patientId=null;activeTab="Resumo";libraryTab="Alimentos";status="";menuOpen=false;
+}
+function navigate(next) {page=next;patientId=null;menuOpen=false;render();window.scrollTo(0,0);}
+function openPatient(id) {page="Pacientes";patientId=id;activeTab="Resumo";render();window.scrollTo(0,0);}
+function refresh() {
+    if (syncing) return syncing;
+    syncing=store.refresh().then(result=>{
+        status="Sincronizado às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+        return result;
+    }).finally(()=>{syncing=null;});
+    return syncing;
+}
+async function refreshUI(notice=false) {
+    if (!client.session() || pendingWrite || pendingBatch || document.querySelector("dialog[open]")) return;
+    const before=store.cursor();
+    try {
+        const result=await refresh();
+        if (notice) atomicReady=await client.atomicCapability().catch(()=>false);
+        if (result.cursor!==before || notice) render();
+        if (notice) notify(status);
+    } catch (error) {
+        if (!client.session()) {clear();render();}
+        if (notice) notify(friendly(error));
+    }
+}
+
+function equivalent(first, second) {
+    const normalize=({operation_id,id,entity,base,deleted,payload})=>{
+        const values={...payload?.values};
+        delete values.atualizado_em;
+        delete values.finalizada_em;
+        if (!base) delete values.criado_em;
+        if (values.arquivado_em) values.arquivado_em = true;
+        return JSON.stringify({id:base?id:null,entity,base,deleted,values,refs:payload?.refs,file:payload?.file});
+    };
+    return normalize(first)===normalize(second);
+}
+
+async function commit(candidate) {
+    if (pendingBatch) throw Error("Confirme a gravação anterior antes de iniciar outra alteração.");
+    if (pendingWrite && !equivalent(pendingWrite,candidate)) {
+        throw Error("Confirme a gravação anterior enviando os mesmos dados antes de iniciar outra alteração.");
+    }
+    const change=pendingWrite || candidate;
+    pendingWrite=change;
+    if (syncing) await syncing.catch(()=>{});
+    let receipt;
+    try {
+        [receipt]=await client.push([change]);
+    } catch (error) {
+        if (error.status && error.status<500 && error.status!==429) pendingWrite=null;
+        const text=friendly(error);
+        throw Error(pendingWrite ? text+" Repita a gravação com os mesmos dados para confirmar." : text);
+    }
+    pendingWrite=null;
+    if (receipt.status!=="accepted") {
+        await refresh().catch(()=>{});
+        throw Error(receipt.version===0 && change.base===0 ?
+            "O servidor recusou a gravação. Vincule esta conta ao NutriDesk desktop antes de gravar." :
+            "Este registro mudou em outro dispositivo. Feche o formulário e confira a versão atual antes de editar.");
+    }
+    try {
+        await refresh();
+        render();
+        notify("Registro salvo e sincronizado.");
+    } catch {
+        notify("Registro salvo no servidor. Atualize os dados para exibi-lo.");
+    }
+    return change.id;
+}
+
+async function sendBatch(batch) {
+    if (sendingBatch) throw Error("Aguarde a confirmação da gravação em andamento.");
+    sendingBatch=true;
+    try {
+        if (syncing) await syncing.catch(()=>{});
+        if (pendingBatch!==batch || client.session()?.workspace!==batch.workspace) return;
+        try {
+            const receipts=await client.push(batch.changes,batch.cursor);
+            if (receipts.some(receipt=>receipt.status!=="accepted")) throw Error("invalid_atomic_receipt");
+        } catch(error) {
+            if (pendingBatch!==batch) return;
+            if (error.status && error.status<500 && error.status!==429) pendingBatch=null;
+            if (error.status===409) {
+                await refresh().catch(()=>{});
+                render();
+                throw Error("Os dados mudaram em outro dispositivo. Feche o formulário, confira as alterações e reabra para gravar.");
+            }
+            render();
+            throw Error(friendly(error)+(pendingBatch?" Repita a gravação com os mesmos dados para confirmar.":""));
+        }
+        if (pendingBatch!==batch) return;
+        pendingBatch=null;
+        try {
+            await refresh();
+            render();
+            notify("Alterações salvas e sincronizadas.");
+        } catch {
+            render();
+            notify("Alterações salvas no servidor. Atualize os dados para exibi-las.");
+        }
+        return batch.changes[0].id;
+    } finally {sendingBatch=false;}
+}
+
+function atomicAction() {
+    const owner={}, cursor=store.cursor(), workspace=client.session()?.workspace;
+    return async (fields,build) => {
+        if (!atomicReady) throw Error("O servidor ainda não habilitou a gravação em lote.");
+        if (client.session()?.workspace!==workspace) throw Error("A sessão mudou. Reabra o formulário.");
+        if (pendingWrite || (pendingBatch && pendingBatch.owner!==owner)) {
+            throw Error("Confirme a gravação anterior antes de iniciar outra alteração.");
+        }
+        const signature=JSON.stringify(fields);
+        if (pendingBatch && pendingBatch.signature!==signature) {
+            throw Error("Repita a gravação com os mesmos dados para confirmar o resultado anterior.");
+        }
+        pendingBatch??={owner,signature,changes:build(),cursor,workspace};
+        return sendBatch(pendingBatch);
+    };
+}
+
+function deliver(blob, name) {
+    const href=URL.createObjectURL(blob), link=el("a");
+    link.href=href;link.download=name;
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),1000);
+}
+async function download(record) {
+    try {
+        const {hash,suffix}=record.payload.file;
+        const bytes=await client.downloadFile(hash);
+        deliver(new Blob([bytes],{type:"application/octet-stream"}),vals(record).nome_arquivo||"nutridesk"+(suffix||""));
+    } catch(error) {notify(friendly(error));}
+}
+
+const api=workspace({store,commit,upload:file=>client.uploadFile(file).catch(error=>{throw Error(friendly(error));}),
+    download,openPatient,notify,atomicAction,atomicEnabled:()=>atomicReady});
+
+function exportPage() {
+    const safe=value=>{
+        const string=String(value??"");
+        return '"'+(/^[\s]*[=+\-@]|^[\t\r]/.test(string)?"'":"")+string.replaceAll('"','""')+'"';
+    };
+    const make=(records,headers,values,name)=>{
+        const rows=[headers,...records.map(values)].map(row=>row.map(safe).join(";")).join("\r\n");
+        deliver(new Blob(["\uFEFF",rows],{type:"text/csv;charset=utf-8"}),name+".csv");
+    };
+    return [heading("Exportações","Baixe os registros sincronizados em CSV."),
+        card("Pacientes",button("Exportar pacientes",()=>make(store.list("pacientes"),["Nome","Nascimento","Sexo","Telefone","E-mail"],
+            row=>{const v=vals(row);return [v.nome,date(v.data_nascimento),v.sexo,v.telefone,v.email];},"nutridesk-pacientes"))),
+        card("Agenda",button("Exportar agenda",()=>make(store.list("consultas"),["Paciente","Data","Hora","Tipo","Status"],
+            row=>{const v=vals(row);return [vals(store.get(row.payload.refs.paciente_id)).nome,date(v.data),v.hora,v.tipo,v.status];},"nutridesk-agenda")))];
+}
+
+function setTheme(value) {
+    if (!themes.some(([key])=>key===value)) return;
+    document.body.dataset.theme=value;
+    try {localStorage.setItem("nutridesk_theme",value);} catch {}
+}
+function settingsPage() {
+    const select=field("theme","Tema","select",{options:themes,value:document.body.dataset.theme});
+    select.lastChild.addEventListener("change",()=>setTheme(select.lastChild.value));
+    return [heading("Configurações"),card("Aparência",select),
+        card("Sincronização web",muted("Para vincular o histórico e liberar gravações, entre com esta conta em Configurações → Dados e portabilidade no NutriDesk desktop."),
+            button("Atualizar dados",()=>refreshUI(true))),
+        card("Instalar NutriDesk",muted("No celular, use a opção de adicionar à tela inicial do navegador."),
+            ...(installPrompt?[button("Instalar",installApp,"primary")]:[]))];
+}
+function supportPage() {
+    return [heading("Suporte"),card("Conexão com o consultório",muted(status||"Nenhuma atualização nesta sessão."),
+        button("Testar conexão",async()=>{
+            try {await client.verifySession();notify("Sessão ativa. Conexão com o servidor confirmada.");}
+            catch(error){notify(friendly(error));}
+        })),card("Uso offline",muted("A interface instalada abre offline. Consultar e gravar prontuários na web requer conexão. Para atendimentos offline, use o desktop."))];
+}
+function updatesPage() {
+    return [heading("Atualizações"),card("Interface web",muted("A versão web é atualizada pelo navegador."),
+        button("Verificar atualizações",async()=>{
+            try {
+                const registration=await navigator.serviceWorker?.getRegistration();
+                if (!registration) return notify("O navegador não tem atualização de PWA configurada.");
+                await registration.update();
+                notify(registration.waiting ?
+                    "Nova versão pronta. Feche as outras abas do NutriDesk e reabra o aplicativo." :
+                    "Verificação concluída.");
+            } catch {notify("Não foi possível verificar as atualizações agora.");}
+        }))];
+}
+async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    installPrompt=null;render();
+}
+async function logout() {
+    clearInterval(timer);
+    document.querySelectorAll("dialog").forEach(dialog=>dialog.remove());
+    root.replaceChildren();
+    let notice="";
+    try {await client.logout();}
+    catch {notice="O acesso foi encerrado neste dispositivo. O servidor estava indisponível para revogar a sessão.";}
+    finally {clear();render();if(notice)notify(notice);}
+}
+
+function login(register=false) {
+    const shell=el("main","","login card"),form=el("form");
+    const username=field("username","Usuário","text",{required:true,autocomplete:"username",maxLength:32});
+    const password=field("password","Senha","password",{required:true,autocomplete:register?"new-password":"current-password",minLength:register?15:1});
+    const error=el("p","","error");error.setAttribute("role","alert");
+    const submit=el("button",register?"Criar conta":"Entrar","primary");submit.type="submit";
+    const toggle=button(register?"Já tenho uma conta":"Criar conta",()=>root.replaceChildren(login(!register)));
+    shell.append(el("div","NutriDesk","brand"),heading(register?"Criar conta":"Entre no NutriDesk",
+        register?"Use pelo menos 15 caracteres na senha.":"Acesse seu consultório e os registros sincronizados."));
+    form.append(username,password,submit,error);
+    shell.append(form,toggle);
+    form.addEventListener("submit",async event=>{
+        event.preventDefault();error.textContent="";submit.disabled=toggle.disabled=true;
+        const name=username.lastChild.value.trim().toLowerCase(), secret=password.lastChild.value;
+        password.lastChild.value="";
+        try {
+            if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(name)) throw Error("Use 3 a 32 caracteres. São aceitos letras sem acento, números, ponto, hífen e sublinhado.");
+            if (register&&([...secret].length<15||new TextEncoder().encode(secret).length>512)) throw Error("A senha deve ter pelo menos 15 caracteres e até 512 bytes.");
+            store.clear();
+            const salt=register?randomId(32):(await client.challenge(name)).salt;
+            const proof=await deriveCredential(secret,salt);
+            if (register) await client.register(name,salt,proof);else await client.login(name,proof);
+            await client.verifySession();
+            await refresh();
+            atomicReady=await client.atomicCapability().catch(()=>false);
+            render();
+            timer=setInterval(()=>refreshUI(),45000);
+            if(register)notify("Conta criada. Vincule-a ao desktop para gravar e sincronizar os registros.");
+        } catch(issue) {
+            clear();error.textContent=friendly(issue);
+        } finally {
+            submit.disabled=toggle.disabled=false;
+        }
+    });
+    return shell;
+}
+
+function render() {
+    if (!client.session()) {root.replaceChildren(login());return;}
+    const shell=layout("shell"),side=el("aside","",menuOpen?"sidebar sidebar-open":"sidebar");
+    const navigation=el("nav");navigation.setAttribute("aria-label","Navegação principal");
+    side.append(el("div","NutriDesk","brand"));
+    for(const [item,icon] of navItems){
+        const control=button(item,()=>navigate(item),"nav"+(page===item?" active":""));
+        const glyph=el("span",icon,"nav-icon");glyph.setAttribute("aria-hidden","true");control.prepend(glyph);
+        if (page===item) control.setAttribute("aria-current","page");
+        navigation.append(control);
+    }
+    side.append(navigation);
+    const main=el("main","","main"),top=layout("topbar"),content=layout("content");
+    const menu=button(menuOpen?"Fechar menu":"Menu",()=>{menuOpen=!menuOpen;render();},"mobile-menu");
+    menu.setAttribute("aria-expanded",String(menuOpen));
+    const context=layout("route",el("strong",patientId?"Prontuário":page),el("span",status,"sync-state"));
+    top.append(menu,context,toolbar(
+        ...(pendingBatch?[button("Confirmar gravação",()=>sendBatch(pendingBatch).catch(error=>notify(error.message)))]:[]),
+        button("Atualizar",()=>refreshUI(true)),button("Sair",logout)));
+    if(page==="Dashboard")content.append(...api.dashboardPage());
+    if(page==="Pacientes"){
+        if(patientId)content.append(toolbar(button("Voltar aos pacientes",()=>navigate("Pacientes"))),...api.patientRecord(patientId,activeTab,t=>{activeTab=t;render();}));
+        else content.append(...api.patientPage());
+    }
+    if(page==="Agenda")content.append(...api.agendaPage());
+    if(page==="Biblioteca")content.append(...api.libraryPage(libraryTab,t=>{libraryTab=t;render();}));
+    if(page==="Atualizações")content.append(...updatesPage());
+    if(page==="Exportações")content.append(...exportPage());
+    if(page==="Configurações")content.append(...settingsPage());
+    if(page==="Suporte")content.append(...supportPage());
+    main.append(top,content);shell.append(side,main);root.replaceChildren(shell);
+}
+
+try {setTheme(localStorage.getItem("nutridesk_theme"));} catch {}
+window.addEventListener("online",()=>refreshUI());
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;if(page==="Configurações")render();});
+window.addEventListener("pagehide",()=>{clear();root.replaceChildren();});
+window.addEventListener("pageshow",event=>{if(event.persisted)render();});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+render();

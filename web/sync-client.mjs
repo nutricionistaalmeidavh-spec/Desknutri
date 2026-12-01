@@ -9,6 +9,7 @@ export function createSyncClient(fetcher = globalThis.fetch) {
     if (authenticated && !session) fail("session_required");
     const active = session;
     const headers = {Accept: binary ? "application/octet-stream" : "application/json"};
+    if (binary && body !== undefined) headers["Content-Type"] = "application/octet-stream";
     if (authenticated) headers.Authorization = `Bearer ${active.token}`;
     if (body !== undefined && !binary) headers["Content-Type"] = "application/json";
     const response = await fetcher(prefix + path, {
@@ -84,18 +85,38 @@ export function createSyncClient(fetcher = globalThis.fetch) {
       if (page.cursor!==previous || (page.more && previous===after)) fail("invalid_pull_response");
       return page;
     },
-    async push(changes) {
-      if (!Array.isArray(changes) || changes.length<1 || changes.length>10 ||
+    async atomicCapability() {
+      try {
+        const data=await request("/push-atomic");
+        return data?.protocol===1 && data.linked===true;
+      } catch(error) {
+        if(error.status===404 || error.status===405) return false;
+        throw error;
+      }
+    },
+    async push(changes, expectedCursor) {
+      const atomic=expectedCursor!==undefined;
+      if (atomic && (!Number.isSafeInteger(expectedCursor)||expectedCursor<0)) fail("invalid_cursor");
+      if (!Array.isArray(changes) || changes.length<1 || changes.length>(atomic?64:10) ||
           new Set(changes.map(c=>c?.operation_id)).size!==changes.length ||
           changes.some(c=>!c || !hex32.test(c.id) || !hex32.test(c.operation_id) ||
             typeof c.entity!=="string" || !Number.isSafeInteger(c.base) || c.base<0 ||
             typeof c.deleted!=="boolean" || (c.deleted ? c.payload!==null : !c.payload?.values || !c.payload?.refs))) fail("invalid_batch");
-      const data = await request("/push",{method:"POST",body:{changes}});
+      const data = await request(atomic?"/push-atomic":"/push",{method:"POST",
+        body:atomic?{changes,expected_cursor:expectedCursor}:{changes}});
       if (!Array.isArray(data?.results) || data.results.length!==changes.length ||
           data.results.some((r,i)=>r?.operation_id!==changes[i].operation_id ||
           !["accepted","conflict","invalid_replay"].includes(r.status) ||
           !Number.isSafeInteger(r.version) || r.version<0)) fail("invalid_push_response");
       return data.results;
+    },
+    async uploadFile(file) {
+      if (!file?.size || file.size > 10 * 1024 * 1024) throw new Error("Selecione um arquivo de até 10 MiB.");
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+      const suffix = file.name.toLowerCase().match(/\.[a-z0-9]{1,10}$/)?.[0] || "";
+      await request(`/files/${hash}`, {method:"PUT", body:file, binary:true});
+      return {hash,suffix};
     },
     async downloadFile(hash) {
       if (!hex64.test(hash)) fail("invalid_file_hash");
