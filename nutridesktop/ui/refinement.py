@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QScrollArea,
     QStackedWidget,
     QTableWidget,
     QTextEdit,
@@ -85,7 +86,6 @@ class UiRefinementMixin:
 
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(218)
         sv = QVBoxLayout(side)
         sv.setContentsMargins(13, 16, 13, 12)
         sv.setSpacing(3)
@@ -123,7 +123,13 @@ class UiRefinementMixin:
         version.setObjectName("muted")
         profile_layout.addWidget(version)
         sv.addWidget(profile)
-        outer.addWidget(side)
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setObjectName("sidebarScroll")
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sidebar_scroll.setFixedWidth(218)
+        sidebar_scroll.setWidget(side)
+        outer.addWidget(sidebar_scroll)
 
         main = QWidget()
         main_layout = QVBoxLayout(main)
@@ -153,7 +159,12 @@ class UiRefinementMixin:
         main_layout.addWidget(topbar)
 
         self.stack = QStackedWidget()
-        main_layout.addWidget(self.stack, 1)
+        content_scroll = QScrollArea()
+        content_scroll.setObjectName("mainContentScroll")
+        content_scroll.setWidgetResizable(True)
+        content_scroll.setWidget(self.stack)
+        self.stack.currentChanged.connect(lambda _: content_scroll.verticalScrollBar().setValue(0))
+        main_layout.addWidget(content_scroll, 1)
         outer.addWidget(main, 1)
 
     def _shortcuts(self):
@@ -189,6 +200,7 @@ class UiRefinementMixin:
             self.show_page("Pacientes")
             if hasattr(self, "patient_search"):
                 self.patient_search.setText(query)
+                self.refresh_patients()
                 if len(patients) == 1 and self.patient_table.rowCount():
                     self.patient_table.selectRow(0)
             self._set_search_feedback(f"{len(patients)} paciente(s)")
@@ -354,7 +366,7 @@ class UiRefinementMixin:
         adherence = Card()
         adherence.body.addWidget(section_title("Adesão aos planos"))
         adherence.body.addWidget(
-            EmptyState("Sem dados de adesão", "Os índices aparecerão após retornos com avaliação comparada.")
+            EmptyState("Sem dados de adesão", "Sem dados suficientes de acompanhamento para calcular adesão.")
         )
         insights.addWidget(distribution, 1)
         insights.addWidget(adherence, 1)
@@ -371,7 +383,12 @@ class UiRefinementMixin:
         toolbar = TableToolbar("Buscar paciente por nome")
         self.patient_search = toolbar.search
         self.patient_search.setAccessibleName("Buscar paciente por nome")
-        self.patient_search.textChanged.connect(self.refresh_patients)
+        self.patient_search_timer = QTimer(w)
+        self.patient_search_timer.setSingleShot(True)
+        self.patient_search_timer.setInterval(180)
+        self.patient_search_timer.timeout.connect(self.refresh_patients)
+        self.patient_search.textChanged.connect(self._schedule_patient_search)
+        self.patient_search.returnPressed.connect(self.refresh_patients)
         self.show_archived_patients = QCheckBox("Mostrar arquivados")
         self.show_archived_patients.setAccessibleName("Mostrar pacientes arquivados")
         self.show_archived_patients.toggled.connect(self.refresh_patients)
@@ -427,17 +444,21 @@ class UiRefinementMixin:
         self.refresh_patients()
         return w
 
+    def _schedule_patient_search(self):
+        self.patient_table.clearSelection()
+        self.patient_table.setEnabled(False)
+        self.patient_search_timer.start()
+
     def refresh_patients(self):
+        if hasattr(self, "patient_search_timer"):
+            self.patient_search_timer.stop()
+            self.patient_table.setEnabled(True)
         if hasattr(self, "patient_table"):
             # Uma busca/atualização nunca deve herdar a seleção de outro paciente.
             self.patient_table.clearSelection()
         super().refresh_patients()
         if not hasattr(self, "patient_table"):
             return
-        for row_index in range(self.patient_table.rowCount()):
-            birth = self.patient_table.item(row_index, 3)
-            if birth is not None:
-                birth.setText(self._display_date(birth.text()))
         count = self.patient_table.rowCount()
         query = self.patient_search.text().strip() if hasattr(self, "patient_search") else ""
         if hasattr(self, "patient_count"):
@@ -461,7 +482,7 @@ class UiRefinementMixin:
     def _sync_patient_actions(self):
         if not hasattr(self, "patient_table"):
             return
-        selected = self._has_patient_selection()
+        selected = self.patient_table.isEnabled() and self._has_patient_selection()
         archived = bool(
             getattr(self, "show_archived_patients", None)
             and self.show_archived_patients.isChecked()
@@ -476,7 +497,7 @@ class UiRefinementMixin:
             self.restore_patient_button.setVisible(archived)
 
     def _selected_patient(self):
-        if not self._has_patient_selection():
+        if not self.patient_table.isEnabled() or not self._has_patient_selection():
             return None
         row = self.patient_table.currentRow()
         return int(self.patient_table.item(row, 0).text())
@@ -538,7 +559,7 @@ class UiRefinementMixin:
         )
 
     def open_patient(self):
-        if not self._has_patient_selection():
+        if not self.patient_table.isEnabled() or not self._has_patient_selection():
             return
         if hasattr(self, "show_archived_patients") and self.show_archived_patients.isChecked():
             return  # Somente restauração é permitida na visualização de arquivados.

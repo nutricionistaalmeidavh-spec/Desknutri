@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt,QTimer,QDate
 from PySide6.QtGui import QKeySequence,QShortcut
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QHBoxLayout,QVBoxLayout,QLabel,QPushButton,QStackedWidget,QLineEdit,QComboBox,QTableWidget,QHeaderView,QDialog,QFormLayout,QMessageBox,QFileDialog,QTextEdit,QInputDialog,QCheckBox,QDateEdit,QCalendarWidget,QTabWidget,QGridLayout,QFrame,QScrollArea)
 from .common import button,item,show_error
-from .patient_dialog import PatientDialog,FoodSearchDialog
+from .patient_dialog import PatientDialog,FoodSearchDialog,br_date
 from .import_dialog import ImportDialog
 from .design_system import APP_STYLE,Card,StatCard,EmptyState,ThemeSelector,section_title,muted
 from nutridesktop.ui_kit.theme import build_stylesheet,get_theme
@@ -168,7 +168,7 @@ class MainWindow(QMainWindow):
         rows=self.pr.list(self.patient_search.text() if hasattr(self,'patient_search') else '',archived=bool(getattr(self,'show_archived_patients',None) and self.show_archived_patients.isChecked()));self.patient_table.setRowCount(len(rows));self.patient_table.setVisible(bool(rows));self.patient_empty.setVisible(not bool(rows)) if hasattr(self,'patient_empty') else None
         for r,p in enumerate(rows):
             sex={'F':'Feminino','M':'Masculino'}.get(p['sexo'],p['sexo'])
-            for c,x in enumerate([p['id'],p['nome'],sex,p['data_nascimento'],p['telefone']]):self.patient_table.setItem(r,c,item(x))
+            for c,x in enumerate([p['id'],p['nome'],sex,br_date(p['data_nascimento']),p['telefone']]):self.patient_table.setItem(r,c,item(x))
     def open_patient(self):
         r=self.patient_table.currentRow()
         if r>=0:PatientDialog(int(self.patient_table.item(r,0).text()),self).exec();self.refresh_patients()

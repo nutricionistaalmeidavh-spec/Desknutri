@@ -66,7 +66,7 @@ THEMES = {
         topbar_bg="#FFFFFF",
         text="#2D272A",
         text_secondary="#62585D",
-        text_muted="#92878C",
+        text_muted="#72646C",
         border="#EEDDE5",
         border_strong="#DDBFCD",
         accent="#A84770",
@@ -130,7 +130,7 @@ THEMES = {
         topbar_bg="#FFFFFF",
         text="#18302E",
         text_secondary="#55706C",
-        text_muted="#738883",
+        text_muted="#556E68",
         border="#D6E5E1",
         border_strong="#B8D1CB",
         accent="#0F8074",
@@ -171,6 +171,8 @@ QLabel#navSection {{ color: {t.text_muted}; font-size: 10px; font-weight: 700; p
 QFrame#topbar {{ background: {t.topbar_bg}; border-bottom: 1px solid {t.border}; }}
 QLabel#topbarContext {{ color: {t.text_secondary}; font-size: 12px; font-weight: 650; }}
 QLabel#topbarResult {{ color: {t.text_muted}; font-size: 11px; }}
+QScrollArea#sidebarScroll {{ background: {t.sidebar_bg}; border: 0; }}
+QScrollArea#mainContentScroll {{ background: {t.bg}; border: 0; }}
 QFrame#sidebarProfile {{ background: transparent; border-top: 1px solid {t.border}; }}
 QLineEdit#globalSearch {{ background: {t.surface}; min-height: 20px; }}
 
