@@ -12,7 +12,7 @@ const contentTypes={
 };
 const headers={
     "X-Content-Type-Options":"nosniff", "Referrer-Policy":"no-referrer",
-    "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self'",
+    "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self'",
 };
 function send(response,status,content) {
     response.writeHead(status,{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
@@ -28,10 +28,11 @@ export function createWebServer(upstream) {
     return createServer(async (request,response)=>{
         try {
             const url=new URL(request.url,"http://127.0.0.1");
-            if (url.pathname.startsWith("/api/v1/sync/")) {
+            if (url.pathname.startsWith("/api/v1/sync/")||url.pathname.startsWith("/api/v1/portal/")) {
                 if (!target) return send(response,503,{error:"sync_upstream_required"});
                 const apiPath=/^\/api\/v1\/sync\/(?:account\/(?:challenge|register|login|logout)|session|pull|push(?:-atomic)?|files\/[a-f0-9]{64})$/;
-                if (!apiPath.test(url.pathname)) return send(response,404,{error:"not_found"});
+                const portalPath=/^\/api\/v1\/portal\/(?:patient\/(?:plan|entry)|clinic\/[a-f0-9]{32}\/(?:grant|plan|entries|revoke))$/;
+                if (!apiPath.test(url.pathname)&&!portalPath.test(url.pathname)) return send(response,404,{error:"not_found"});
                 if (!["GET","POST","PUT"].includes(request.method)) return send(response,405,{error:"method"});
                 const endpoint=new URL(url.pathname+url.search,target);
                 const forwarded={
