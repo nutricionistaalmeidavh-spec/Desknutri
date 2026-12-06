@@ -21,3 +21,15 @@ def test_portal_cache_preserves_patient_boundary_and_offline_access(tmp_path):
     assert cached_followup(db,other) is None
     with db.transaction() as c:c.execute("UPDATE nd_sync_scope SET workspace=?",('e'*32,))
     assert cached_followup(db,patient) is None
+
+def test_followup_historical_plan_and_missing_coverage():
+    from nutridesktop.services.portal_cache import followup_summary
+    prior={"publication_id":"a"*32,"version":1,"prescribed":{"kcal":200,"proteina":20,"carboidrato":30,"lipideos":None}}
+    meal={"kind":"meal","day":"2026-12-06","publication_id":prior["publication_id"],"nutrients":{"kcal":100,"proteina":10,"carboidrato":15,"lipideos":2}}
+    review={"kind":"review","day":meal["day"],"coverage":"complete"}
+    data={"publications":[prior],"entries":[meal,review]}
+    result=followup_summary(data)[0]
+    assert result["version"]==1 and result["percent"]["kcal"]==50
+    assert result["percent"]["lipideos"] is None
+    data["entries"]=[meal]
+    assert followup_summary(data)[0]["percent"]["kcal"] is None
