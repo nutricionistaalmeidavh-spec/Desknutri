@@ -33,7 +33,7 @@ async function login(){
   render();sync();
  },"Continuar"),"primary"));
  if(existing)shell.append(button("Apagar dados deste aparelho",()=>edit("Apagar diário local",[],async()=>{
-  await eraseBox();lock();
+  await queue.catch(()=>{});await eraseBox();lock();
  },"Apagar permanentemente")));
  const link=el("a","Acesso do nutricionista");link.href="./";shell.append(link);
 }
@@ -51,7 +51,12 @@ async function sync(){
   }
   const result=await api("plan",local.token);
   if(epoch!==started)return;
-  local.plan=result.plan;local.expires_at=result.expires_at;await persist();notice="Sincronizado.";
+  const remote=await api('entries',local.token);
+  if(epoch!==started)return;
+  const merged=new Map(remote.entries.map(e=>[e.id,e]));
+  for(const e of local.entries)merged.set(e.id,e);
+  local.entries=[...merged.values()].sort((a,b)=>a.day.localeCompare(b.day));
+  local.plan=result.plan;local.expires_at=result.expires_at;await persist();notice='Sincronizado.';
  }catch(e){
   if(epoch!==started)return;
   notice=e.status===401?"Acesso expirado ou revogado. Registros locais preservados.":e.status===409?"Registro pendente exige revisão. Dados preservados; solicite orientação ao nutricionista.":"Sem conexão ou falha de gravação. Registros locais preservados.";
