@@ -1,8 +1,8 @@
-const CACHE="nutridesk-web-static-3";
+const CACHE="nutridesk-web-static-4";
 const shell=["./","./app.mjs","./ui.mjs","./workspace.mjs","./credentials.mjs","./record-view.mjs",
     "./sync-client.mjs","./clinical.mjs","./flows.mjs","./guided.mjs","./print.mjs",
     "./growth.mjs","./specialties.mjs","./import-center.mjs","./who-lms.json","./pdf-file.mjs","./xlsx-worker.mjs",
-    "./app.css","./theme.css","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
+    "./portal.html","./portal.webmanifest","./portal-app.mjs","./portal-vault.mjs","./portal-domain.mjs","./portal-clinic.mjs", "./app.css","./theme.css","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
 const assets=new Set(shell.map(file=>new URL(file,self.registration.scope).href));
 
 self.addEventListener("install", event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...assets]))));
