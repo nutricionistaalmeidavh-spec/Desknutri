@@ -227,7 +227,7 @@ class PlanRepository(BaseRepo):
     def items(self,plan_id):
         with self.db.connect() as c:
             return c.execute("""SELECT pi.*,a.descricao,a.kcal,a.proteina,a.lipideos,a.carboidrato,a.fibra,
-                a.calcio,a.ferro,a.zinco,a.magnesio,a.vitamina_c,a.sodio,a.potassio,r.nome recipe_name
+                a.calcio,a.ferro,a.zinco,a.magnesio,a.vitamina_c,a.sodio,a.potassio,a.fosforo,a.cobre,a.tiamina,a.riboflavina,a.piridoxina,a.niacina,a.vitamina_a_rae,a.vitamina_d,a.vitamina_e,a.vitamina_k,a.vitamina_b12,a.folato,a.selenio,a.triptofano,a.treonina,a.isoleucina,a.leucina,a.lisina,a.metionina,a.cistina,a.fenilalanina,a.tirosina,a.valina,a.histidina,a.acido_linoleico,a.acido_alfa_linolenico,a.epa,a.dha,r.nome recipe_name
                 FROM plano_itens pi LEFT JOIN alimentos a ON a.id=pi.alimento_id
                 LEFT JOIN receitas r ON r.id=pi.receita_id WHERE pi.plano_id=? ORDER BY pi.id""",(plan_id,)).fetchall()
     def add_substitution(self,plan_id,plan_item_id,alternative_food_id,grams,note=""):
