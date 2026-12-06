@@ -111,7 +111,7 @@ export function createSyncClient(fetcher = globalThis.fetch) {
       return data.results;
     },
     async portal(patientId,action,payload) {
-      if(!session||!hex32.test(patientId)||!["grant","revoke","plan","entries"].includes(action))fail("invalid_portal_request");
+      if(!session||!hex32.test(patientId)||!["grant","revoke","plan","entries","photo"].includes(action))fail("invalid_portal_request");
       const active=session, response=await fetcher("/api/v1/portal/clinic/"+patientId+"/"+action,{
         method:action==="entries"?"GET":"POST",headers:{Authorization:"Bearer "+active.token,"Content-Type":"application/json"},
         cache:"no-store",credentials:"omit",redirect:"error",...(payload!==undefined?{body:JSON.stringify(payload)}:{})
