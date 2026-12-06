@@ -1,7 +1,9 @@
 from __future__ import annotations
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QButtonGroup,QCheckBox,QFrame,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QApplication,QButtonGroup,QCheckBox,QFrame,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QWidget,QGraphicsDropShadowEffect
 from nutridesktop.ui_kit.theme import DEFAULT_THEME,THEMES,build_stylesheet,get_theme
+from nutridesktop.ui_kit.icons import icon
 from nutridesktop.ui_kit.motion import MotionPreference, environment_reduces_motion
 
 COLORS={
@@ -13,14 +15,78 @@ COLORS={
 APP_STYLE=build_stylesheet(get_theme(DEFAULT_THEME))
 
 class Card(QFrame):
-    def __init__(self,parent=None,soft=False):
-        super().__init__(parent);self.setObjectName('softCard' if soft else 'card');self.body=QVBoxLayout(self);self.body.setContentsMargins(16,14,16,14);self.body.setSpacing(8)
+    def __init__(self,parent=None,soft=False,*,level=None):
+        super().__init__(parent)
+        self.setObjectName({'hero':'heroCard','raised':'raisedCard'}.get(level,'softCard' if soft else 'card'))
+        self.body=QVBoxLayout(self)
+        self.body.setContentsMargins(18,16,18,16)
+        self.body.setSpacing(9)
+        if level in ('hero','raised'):
+            shadow=QGraphicsDropShadowEffect(self)
+            shadow.setBlurRadius(18 if level=='hero' else 12)
+            shadow.setOffset(0,3)
+            shadow.setColor(QColor(38,22,30,22))
+            self.setGraphicsEffect(shadow)
+
+def domain_icon(name, size=22, parent=None):
+    app=QApplication.instance()
+    manager=app.property('theme_manager') if app else None
+    label=QLabel(parent)
+    label.setObjectName('domainIcon')
+    label.setFixedSize(size+18,size+18)
+    label.setAlignment(Qt.AlignCenter)
+    def refresh(key=None):
+        label.setPixmap(icon(name,get_theme(key or getattr(manager,'key',None)).accent,size).pixmap(size,size))
+    refresh()
+    if manager is not None:
+        # Bound QWidget slot lifetime follows the widget; disconnect on destruction.
+        manager.theme_changed.connect(refresh)
+        label.destroyed.connect(lambda: manager.theme_changed.disconnect(refresh))
+    return label
+
+def domain_heading(text, glyph):
+    widget=QWidget()
+    row=QHBoxLayout(widget)
+    row.setContentsMargins(0,0,0,0)
+    row.setSpacing(9)
+    row.addWidget(domain_icon(glyph,18))
+    title=section_title(text)
+    title.setWordWrap(True)
+    row.addWidget(title,1)
+    return widget
 
 class StatCard(Card):
-    def __init__(self,label,value,detail='',parent=None):
-        super().__init__(parent);a=QLabel(str(label));a.setObjectName('metricLabel');a.setWordWrap(True);v=QLabel(str(value));v.setObjectName('metricValue');v.setAccessibleName(f'{label}: {value}');self.body.addWidget(a);self.body.addWidget(v)
+    def __init__(self,label,value,detail='',parent=None,*,glyph=None,level=None):
+        super().__init__(parent,level=level)
+        a=QLabel(str(label));a.setObjectName('metricLabel');a.setWordWrap(True)
+        if glyph:
+            row=QHBoxLayout();row.addWidget(domain_icon(glyph,18));row.addWidget(a,1);self.body.addLayout(row)
+        else:
+            self.body.addWidget(a)
+        v=QLabel(str(value));v.setObjectName('metricValue');v.setWordWrap(True);v.setAccessibleName(f'{label}: {value}');self.body.addWidget(v)
         if detail:
             d=QLabel(str(detail));d.setObjectName('muted');d.setWordWrap(True);self.body.addWidget(d)
+
+class NutritionMetricCard(QFrame):
+    """Measured intake, not an assessment of whether it is clinically adequate."""
+    def __init__(self,label,value,unit,nutrient,parent=None):
+        super().__init__(parent)
+        self.setObjectName('nutritionMetric')
+        self.setProperty('nutrient',nutrient)
+        self._label,self._unit=label,unit
+        lay=QVBoxLayout(self);lay.setContentsMargins(12,10,12,10);lay.setSpacing(3)
+        title=QLabel(label);title.setObjectName('metricLabel');title.setWordWrap(True)
+        lay.addWidget(title)
+        row=QHBoxLayout()
+        self.value_label=QLabel();self.value_label.setObjectName('nutritionValue')
+        unit_label=QLabel(unit);unit_label.setObjectName('nutritionUnit')
+        row.addWidget(self.value_label);row.addWidget(unit_label);row.addStretch()
+        lay.addLayout(row)
+        self.set_value(value)
+
+    def set_value(self,value):
+        self.value_label.setText(str(value))
+        self.setAccessibleName(f'{self._label}: {value} {self._unit}')
 
 class EmptyState(Card):
     """Estado vazio com mensagem contextual, sem recriar o widget."""

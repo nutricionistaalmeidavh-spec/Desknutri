@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QSettings, Signal
+from .controls import control_stylesheet
 
 
 DEFAULT_THEME = "premium-rose-healthcare"
@@ -220,22 +221,38 @@ QTableWidget::item:selected, QTableView::item:selected {{ background: {t.active}
 QFrame#card {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QFrame#softCard {{ background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
 QFrame#comparisonCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
-QLabel#pageTitle {{ font-size: 25px; font-weight: 800; color: {t.text}; }}
-QLabel#pageSubtitle, QLabel#muted {{ color: {t.text_muted}; }}
+QLabel#pageTitle {{ font-size: 29px; font-weight: 800; color: {t.text}; }}
+QLabel#pageSubtitle {{ color: {t.text_secondary}; font-size: 14px; }}
+QLabel#muted {{ color: {t.text_muted}; }}
 QLabel#agendaFilterFeedback {{ background: {t.danger_soft}; color: {t.danger}; border: 1px solid {t.danger}; border-radius: 6px; padding: 7px 10px; }}
 QLabel#metricLabel {{ color: {t.text_secondary}; font-weight: 600; }}
-QLabel#metricValue {{ color: {t.text}; font-size: 24px; font-weight: 800; }}
+QLabel#metricValue {{ color: {t.text}; font-size: 30px; font-weight: 800; }}
 QLabel#comparisonValue {{ color: {t.text}; font-size: 15px; font-weight: 800; }}
 QLabel#comparisonDelta {{ color: {t.text_secondary}; font-size: 12px; font-weight: 700; }}
-QLabel#sectionTitle {{ color: {t.text}; font-size: 15px; font-weight: 750; }}
+QLabel#sectionTitle {{ color: {t.text}; font-size: 17px; font-weight: 750; }}
 
+QFrame#heroCard {{ background: {t.surface_alt}; border: 1px solid {t.border_strong}; border-radius: 16px; }}
+QFrame#raisedCard {{ background: {t.surface_elevated}; border: 1px solid {t.border_strong}; border-radius: 16px; }}
+QLabel#eyebrow {{ color: {t.accent}; font-size: 11px; font-weight: 750; }}
+QLabel#heroTitle {{ color: {t.text}; font-size: 24px; font-weight: 800; }}
+QLabel#domainIcon {{ background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: 11px; }}
+QLabel#appointmentTime {{ color: {t.accent}; font-weight: 750; font-size: 15px; }}
+QFrame#nutritionMetric {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 10px; }}
+QFrame#nutritionMetric[nutrient="energy"] {{ border-top: 3px solid {t.accent}; }}
+QFrame#nutritionMetric[nutrient="protein"] {{ border-top: 3px solid {t.info}; }}
+QFrame#nutritionMetric[nutrient="carbs"] {{ border-top: 3px solid {t.success}; }}
+QFrame#nutritionMetric[nutrient="fat"] {{ border-top: 3px solid {t.warning}; }}
+QLabel#nutritionValue {{ font-size: 25px; font-weight: 800; color: {t.text}; }}
+QLabel#nutritionUnit {{ font-size: 12px; font-weight: 650; color: {t.text_secondary}; }}
+QProgressBar#objectiveBar {{ background: {t.surface_alt}; border: none; border-radius: 4px; text-align: center; }}
+QProgressBar#objectiveBar::chunk {{ background: {t.accent}; border-radius: 4px; }}
 /* Prontuário */
 /* O novo QScrollArea não pode expor o fundo escuro nativo do Windows. */
 QScrollArea#patientWorkspaceScroll {{ background: {t.bg}; border: 0; }}
 QWidget#patientWorkspaceViewport {{ background: {t.bg}; }}
 QWidget#patientWorkspaceContent {{ background: {t.bg}; }}
-QFrame#patientHeader {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.radius_md}px; }}
-QLabel#patientName {{ color: {t.text}; font-size: 22px; font-weight: 800; }}
+QFrame#patientHeader {{ background: {t.surface_alt}; border: 1px solid {t.border_strong}; border-radius: {t.radius_md}px; }}
+QLabel#patientName {{ color: {t.text}; font-size: 26px; font-weight: 800; }}
 QLabel#patientNext {{ color: {t.accent}; font-size: 12px; font-weight: 650; }}
 QFrame#timelineItem {{ background: transparent; border-bottom: 1px solid {t.border}; }}
 QLabel#timelineMarker {{ color: {t.accent}; font-size: 11px; }}
@@ -266,12 +283,12 @@ QTabWidget::pane {{ border: 0; background: transparent; }}
 QTabBar {{ qproperty-drawBase: 0; }}
 QTabBar::tab {{ color: {t.text_muted}; padding: 10px 18px; margin-right: 2px; border-bottom: 2px solid transparent; background: transparent; }}
 QTabBar::tab:hover {{ color: {t.text}; background: {t.hover}; border-radius: {t.radius_sm}px {t.radius_sm}px 0 0; }}
-QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; background: transparent; }}
+QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; font-weight: 700; background: {t.surface_alt}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {t.border_strong}; min-height: 24px; border-radius: 5px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QToolTip {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong}; padding: 6px 8px; border-radius: 6px; }}
-"""
+""" + control_stylesheet(t)
 
 
 class ThemeManager(QObject):
