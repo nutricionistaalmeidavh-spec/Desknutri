@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import isfinite
 from nutridesktop.data.repositories import FoodRepository, RecipeRepository, PlanRepository
 
-NUTRIENTS=("kcal","proteina","lipideos","carboidrato","fibra","calcio","ferro","zinco","magnesio","vitamina_c","sodio","potassio")
+NUTRIENTS=("kcal","proteina","lipideos","carboidrato","fibra","calcio","ferro","zinco","magnesio","vitamina_c","sodio","potassio","fosforo","cobre","tiamina","riboflavina","piridoxina","niacina","vitamina_a_rae","vitamina_d","vitamina_e","vitamina_k","vitamina_b12","folato","selenio","triptofano","treonina","isoleucina","leucina","lisina","metionina","cistina","fenilalanina","tirosina","valina","histidina","acido_linoleico","acido_alfa_linolenico","epa","dha")
 
 @dataclass(frozen=True)
 class NutrientDetail:
@@ -27,7 +27,7 @@ def _scaled(row, grams):
     quantity = nutrient_number(grams)
     result = {}
     for name in NUTRIENTS:
-        amount = nutrient_number(row[name])
+        amount = nutrient_number(row[name]) if name in row.keys() else None
         if quantity == 0:
             result[name] = NutrientDetail(0)
         elif quantity is None or amount is None:
