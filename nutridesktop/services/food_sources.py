@@ -7,6 +7,7 @@ from nutridesktop.services.plans import nutrient_number
 COLUMNS = ("kcal", "proteina", "lipideos", "carboidrato", "fibra", "calcio",
            "magnesio", "fosforo", "ferro", "sodio", "potassio", "cobre", "zinco",
            "tiamina", "riboflavina", "piridoxina", "niacina", "vitamina_c")
+EXTENDED_COLUMNS = ("vitamina_a_rae", "vitamina_d", "vitamina_e", "vitamina_k", "vitamina_b12", "folato", "selenio", "triptofano", "treonina", "isoleucina", "leucina", "lisina", "metionina", "cistina", "fenilalanina", "tirosina", "valina", "histidina", "acido_linoleico", "acido_alfa_linolenico", "epa", "dha")
 USDA = {
     1008: ("kcal", "kcal"), 1003: ("proteina", "g"), 1004: ("lipideos", "g"),
     1005: ("carboidrato", "g"), 1079: ("fibra", "g"), 1087: ("calcio", "mg"),
@@ -14,6 +15,11 @@ USDA = {
     1093: ("sodio", "mg"), 1092: ("potassio", "mg"), 1098: ("cobre", "mg"),
     1095: ("zinco", "mg"), 1165: ("tiamina", "mg"), 1166: ("riboflavina", "mg"),
     1175: ("piridoxina", "mg"), 1167: ("niacina", "mg"), 1162: ("vitamina_c", "mg"),
+    1106: ('vitamina_a_rae','ug'), 1114: ('vitamina_d','ug'), 1109: ('vitamina_e','mg'),
+    1185: ('vitamina_k','ug'), 1178: ('vitamina_b12','ug'), 1177: ('folato','ug'), 1103: ('selenio','ug'),
+    1210: ('triptofano','g'), 1211: ('treonina','g'), 1212: ('isoleucina','g'), 1213: ('leucina','g'),
+    1214: ('lisina','g'), 1215: ('metionina','g'), 1216: ('cistina','g'), 1217: ('fenilalanina','g'),
+    1218: ('tirosina','g'), 1219: ('valina','g'), 1221: ('histidina','g'),
 }
 OFF = {
     "energy-kcal": ("kcal", 1), "proteins": ("proteina", 1),
@@ -41,17 +47,22 @@ def usda_record(food):
         category = category.get("description", "")
     out = _base(food.get("fdcId"), food.get("description"), category)
     seen = set()
+    exact_fatty_acids = {'18:2 n-6 c,c': 'acido_linoleico', '18:3 n-3 c,c,c (ala)': 'acido_alfa_linolenico', '20:5 n-3 (epa)': 'epa', '22:6 n-3 (dha)': 'dha'}
     for item in food.get("foodNutrients", []):
         nutrient = item.get("nutrient") or {}
         mapped = USDA.get(nutrient.get("id"))
+        if mapped is None:
+            name = str(nutrient.get('name','')).lower().removeprefix('pufa ').strip()
+            if name in exact_fatty_acids: mapped = (exact_fatty_acids[name], 'g')
         if not mapped:
             continue
         column, unit = mapped
-        if str(nutrient.get("unitName", "")).lower() != unit:
+        if str(nutrient.get("unitName", "")).lower().replace('µ','u').replace('μ','u') != unit:
             continue
         value = nutrient_number(item.get("amount"))
         if value is None:
             continue
+        if column in EXTENDED_COLUMNS and unit == 'g' and column not in {'acido_linoleico','acido_alfa_linolenico','epa','dha'}: value *= 1000
         if column in seen and out[column] != value:
             raise ValueError(f"Valores conflitantes para {column} em {out['source_id']}")
         seen.add(column)
@@ -80,6 +91,7 @@ def import_records(database, source, edition, records):
         for record in records:
             normalized = _base(record.get("source_id"), record.get("descricao"), record.get("categoria"))
             normalized.update({key: nutrient_number(record.get(key)) for key in COLUMNS})
+            normalized.update({key: nutrient_number(record.get(key)) for key in EXTENDED_COLUMNS if nutrient_number(record.get(key)) is not None})
             digest = hashlib.sha256(json.dumps(normalized, sort_keys=True, ensure_ascii=False,
                                                 allow_nan=False).encode("utf-8")).hexdigest()
             old = c.execute("SELECT payload_sha256 FROM food_source_records WHERE source=? AND source_id=? AND edition=?",
@@ -89,8 +101,8 @@ def import_records(database, source, edition, records):
                     raise ValueError("Registro alterado na mesma edição; use uma nova edição.")
                 result["skipped"] += 1
                 continue
-            fields = ("descricao", "categoria", "origem") + COLUMNS
-            values = (normalized["descricao"], normalized["categoria"], source) + tuple(normalized[k] for k in COLUMNS)
+            fields = ("descricao", "categoria", "origem") + COLUMNS + EXTENDED_COLUMNS
+            values = (normalized["descricao"], normalized["categoria"], source) + tuple(normalized.get(k) for k in COLUMNS + EXTENDED_COLUMNS)
             food_id = c.execute("INSERT INTO alimentos(" + ",".join(fields) + ") VALUES(" +
                                 ",".join("?" for _ in fields) + ")", values).lastrowid
             c.execute("INSERT INTO food_source_records(food_id,source,source_id,edition,payload_sha256) VALUES(?,?,?,?,?)",
