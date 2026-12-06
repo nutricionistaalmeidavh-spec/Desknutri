@@ -36,7 +36,7 @@ from .common import button, item
 from .design_system import Card, EmptyState, StatCard, muted, section_title
 from .view_models import NAV_GROUPS, age_label
 from nutridesktop.services.pending_actions import collect_pending_actions
-from nutridesktop.services.plans import recipe_nutrients
+from nutridesktop.services.plans import recipe_nutrient_details, display_nutrient
 from nutridesktop.ui_kit.components import (
     FormGrid,
     FormSection,
@@ -870,15 +870,15 @@ class UiRefinementMixin:
         rows = self.rr.list()
         self.rec_table.setRowCount(len(rows))
         for row_index, recipe in enumerate(rows):
-            nutrients = recipe_nutrients(recipe["id"], self.rr)
+            nutrients = recipe_nutrient_details(recipe["id"], self.rr)
             values = [
                 recipe["id"],
                 recipe["nome"],
                 recipe["categoria"] or "",
                 recipe["tags"] or "",
                 recipe["porcoes"],
-                round(nutrients.get("kcal", 0), 1),
-                round(nutrients.get("proteina", 0), 1),
+                display_nutrient(nutrients.get('kcal'), 1),
+                display_nutrient(nutrients.get('proteina'), 1),
             ]
             for column, value in enumerate(values):
                 self.rec_table.setItem(row_index, column, item(value))
