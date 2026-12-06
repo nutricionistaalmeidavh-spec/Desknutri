@@ -1,5 +1,6 @@
 from __future__ import annotations
-from nutridesktop.clinical.packs import PACK_DEFINITIONS,pack_defaults,SIBO_STATUSES
+from nutridesktop.clinical.packs import PACK_DEFINITIONS,pack_defaults,SIBO_STATUSES,NUMERIC_FIELDS
+from math import isfinite
 from nutridesktop.data.repositories import ClinicalPackRepository
 
 
@@ -27,13 +28,21 @@ def normalize_pack_data(slug,data):
     if slug=='sibo':
         merged['status']=normalize_sibo_status(merged.get('status'))
         merged['score_sintomas']=normalize_symptom_score(merged.get('score_sintomas'))
+    for key,(low,high) in NUMERIC_FIELDS.items():
+        if key not in merged:continue
+        raw=merged[key]
+        if raw is None or raw=='':merged[key]=None;continue
+        try:value=float(str(raw).replace(',','.'))
+        except (ValueError,TypeError):raise ValueError(f'{key}: valor numérico inválido.')
+        if not isfinite(value) or not low<=value<=high:raise ValueError(f'{key}: valor fora dos limites de entrada.')
+        merged[key]=value
     return merged
 
 
 def save_pack_snapshot(patient_id,slug,data,record_date=None,repo=None):
-    repo=repo or ClinicalPackRepository();repo.activate(patient_id,slug)
+    repo=repo or ClinicalPackRepository()
     normalized=normalize_pack_data(slug,data)
-    return repo.save_record(patient_id,slug,normalized,record_date)
+    return repo.save_record(patient_id,slug,normalized,record_date,activate=True)
 
 
 def latest_pack_snapshot(patient_id,slug,repo=None):
