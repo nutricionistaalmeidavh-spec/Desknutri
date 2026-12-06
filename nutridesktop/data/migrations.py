@@ -149,6 +149,14 @@ Migration(15,"patient_archiving",r'''
 ALTER TABLE pacientes ADD COLUMN arquivado_em TEXT;
 CREATE INDEX IF NOT EXISTS idx_patients_archived_at ON pacientes(arquivado_em);
 '''),
+Migration(16,"food_source_provenance",r'''
+CREATE TABLE IF NOT EXISTS food_source_records(
+ food_id INTEGER NOT NULL UNIQUE REFERENCES alimentos(id) ON DELETE CASCADE,
+ source TEXT NOT NULL, source_id TEXT NOT NULL, edition TEXT NOT NULL,
+ payload_sha256 TEXT NOT NULL, imported_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(source,source_id,edition)
+);
+'''),
 ]
 
 def current_version(conn: sqlite3.Connection) -> int:
