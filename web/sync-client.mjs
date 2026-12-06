@@ -110,6 +110,16 @@ export function createSyncClient(fetcher = globalThis.fetch) {
           !Number.isSafeInteger(r.version) || r.version<0)) fail("invalid_push_response");
       return data.results;
     },
+    async portal(patientId,action,payload) {
+      if(!session||!hex32.test(patientId)||!["grant","revoke","plan","entries"].includes(action))fail("invalid_portal_request");
+      const active=session, response=await fetcher("/api/v1/portal/clinic/"+patientId+"/"+action,{
+        method:action==="entries"?"GET":"POST",headers:{Authorization:"Bearer "+active.token,"Content-Type":"application/json"},
+        cache:"no-store",credentials:"omit",redirect:"error",...(payload!==undefined?{body:JSON.stringify(payload)}:{})
+      });
+      if(session!==active)fail("session_changed");
+      if(!response.ok){const error=Error("Portal HTTP "+response.status);error.status=response.status;throw error;}
+      return response.json();
+    },
     async uploadFile(file) {
       if (!file?.size || file.size > 10 * 1024 * 1024) throw new Error("Selecione um arquivo de até 10 MiB.");
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())),
