@@ -72,14 +72,14 @@ class CloudClient:
         self.url = url.rstrip("/")
         self.opener = build_opener(NoRedirects())
 
-    def request(self, path, body=None, session=None, method=None, binary=False):
+    def request(self, path, body=None, session=None, method=None, binary=False, *, prefix="/api/v1/sync"):
         data = body if isinstance(body, bytes) else canonical(body).encode() if body is not None else None
         headers = {"User-Agent": "NutriDesk/6.5.6"}
         if data is not None:
             headers["Content-Type"] = "application/octet-stream" if isinstance(body, bytes) else "application/json"
         if session:
             headers["Authorization"] = "Bearer " + session.token
-        req = Request(self.url + "/api/v1/sync" + path, data=data, headers=headers, method=method)
+        req = Request(self.url + prefix + path, data=data, headers=headers, method=method)
         try:
             with self.opener.open(req, timeout=12) as response:
                 raw = response.read(MAX_FILE + 1 if binary else 8 * MAX_FILE)
@@ -94,6 +94,10 @@ class CloudClient:
             raise SyncProblem(f"O servidor de sincronização respondeu HTTP {error.code}.") from error
         except (URLError, TimeoutError) as error:
             raise SyncProblem("Sem conexão com o servidor. As alterações continuam no SQLite.") from error
+
+    def portal(self, patient_id, session):
+        if not RECORD_ID.fullmatch(patient_id):raise SyncProblem("Paciente inválido.")
+        return self.request("/clinic/"+patient_id+"/entries",session=session,prefix="/api/v1/portal")
 
     def authenticate(self, username, password, register=False):
         username = username.strip().lower()
@@ -323,6 +327,14 @@ class DesktopSync:
         with self.db.transaction() as c:
             snapshot(c, self.db, schema(c))
         sent += self.push(session)
+        # Optional read-only cache; an unavailable portal must not break core sync.
+        self.portal_cache_error = False
+        if hasattr(self.client,"portal"):
+            try:
+                from nutridesktop.services.portal_cache import refresh_cache
+                refresh_cache(self.db,self.client,session)
+            except (SyncProblem,ValueError):
+                self.portal_cache_error = True
         return sent, downloaded
 
     def apply(self, records, cursor, session):
