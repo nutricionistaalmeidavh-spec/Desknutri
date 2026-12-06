@@ -1,7 +1,8 @@
 from __future__ import annotations
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QButtonGroup,QFrame,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QWidget
+from PySide6.QtWidgets import QButtonGroup,QCheckBox,QFrame,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QWidget
 from nutridesktop.ui_kit.theme import DEFAULT_THEME,THEMES,build_stylesheet,get_theme
+from nutridesktop.ui_kit.motion import MotionPreference, environment_reduces_motion
 
 COLORS={
     'brand':'#0F5B55','brand_hover':'#0B4E49','brand_soft':'#E7F3F0','ink':'#17211F','muted':'#697571',
@@ -17,9 +18,9 @@ class Card(QFrame):
 
 class StatCard(Card):
     def __init__(self,label,value,detail='',parent=None):
-        super().__init__(parent);a=QLabel(str(label));a.setObjectName('metricLabel');v=QLabel(str(value));v.setObjectName('metricValue');self.body.addWidget(a);self.body.addWidget(v)
+        super().__init__(parent);a=QLabel(str(label));a.setObjectName('metricLabel');a.setWordWrap(True);v=QLabel(str(value));v.setObjectName('metricValue');v.setAccessibleName(f'{label}: {value}');self.body.addWidget(a);self.body.addWidget(v)
         if detail:
-            d=QLabel(str(detail));d.setObjectName('muted');self.body.addWidget(d)
+            d=QLabel(str(detail));d.setObjectName('muted');d.setWordWrap(True);self.body.addWidget(d)
 
 class EmptyState(Card):
     """Estado vazio com mensagem contextual, sem recriar o widget."""
@@ -63,3 +64,10 @@ class ThemeSelector(Card):
         for key,theme in THEMES.items():
             b=QPushButton(theme.label);b.setCheckable(True);b.setChecked(key==current);b.setProperty('primary',key==current)
             b.clicked.connect(lambda checked=False,k=key:on_change(k) if checked else None);self.group.addButton(b);self.body.addWidget(b)
+        self.motion_preference=MotionPreference()
+        self.reduce_motion=QCheckBox('Reduzir animações')
+        self.reduce_motion.setChecked(self.motion_preference.reduced())
+        self.reduce_motion.setEnabled(not environment_reduces_motion())
+        self.reduce_motion.setToolTip('Desativa transições visuais sem alterar funcionalidades.')
+        self.reduce_motion.toggled.connect(self.motion_preference.set_reduced)
+        self.body.addWidget(self.reduce_motion)
