@@ -288,7 +288,7 @@ class PatientDialog(QDialog):
         w=QWidget();lay=QVBoxLayout(w);top=QHBoxLayout();self.plan_name=QLineEdit();self.plan_name.setPlaceholderText('Nome do plano');self.plan_name.setAccessibleName('Nome do plano');self.plan_vet=QLineEdit('2000');self.plan_vet.setAccessibleName('Valor energético total em kcal');top.addWidget(self.plan_name,1);top.addWidget(self.plan_vet);top.addWidget(button('Novo plano',self.new_plan,True));lay.addLayout(top)
         self.plan_table=QTableWidget(0,5);self.plan_table.setMaximumHeight(180);self.plan_table.setHorizontalHeaderLabels(['ID','Nome','Data','Versão','VET']);self.plan_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_table.verticalHeader().setVisible(False);self.plan_table.setColumnHidden(0,True);lay.addWidget(self.plan_table)
         foodrow=QHBoxLayout();self.food_query=QLineEdit();self.food_query.setPlaceholderText('Buscar alimento para adicionar');self.food_grams=QLineEdit('100');self.food_grams.setAccessibleName('Quantidade de alimento em gramas');self.food_grams.setMaximumWidth(90);self.food_meal=QComboBox();self.food_meal.setEditable(True);self.food_meal.addItems(['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia']);foodrow.addWidget(self.food_query,1);foodrow.addWidget(self.food_grams);foodrow.addWidget(self.food_meal);foodrow.addWidget(button('Selecionar alimento',self.add_food,True));lay.addLayout(foodrow)
-        act=QHBoxLayout();act.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True));act.addWidget(button('Nova versão',self.revise_plan));act.addWidget(button('Adicionar receita',self.add_recipe_to_plan));act.addWidget(button('Salvar substituição',self.save_plan_substitution));act.addStretch();act2=QHBoxLayout();act2.addWidget(button('Metas macro',self.set_macro_targets,variant='ghost'));act2.addWidget(button('Aplicar DRI',self.apply_dri,variant='ghost'));act2.addWidget(button('Distribuir VET',self.set_meal_pct,variant='ghost'));act2.addWidget(button('Marcar plano como enviado',self.mark_plan_sent,variant='ghost'));act2.addStretch();lay.addLayout(act);lay.addLayout(act2)
+        act=QHBoxLayout();act.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True));act.addWidget(button('Nova versão',self.revise_plan));act.addWidget(button('Adicionar receita',self.add_recipe_to_plan));act.addWidget(button('Salvar substituição',self.save_plan_substitution));act.addStretch();act2=QHBoxLayout();act2.addWidget(button('Metas macro',self.set_macro_targets,variant='ghost'));act2.addWidget(button('Gerar proposta',self.generate_meal_proposal,variant='ghost'));act2.addWidget(button('Aplicar DRI',self.apply_dri,variant='ghost'));act2.addWidget(button('Distribuir VET',self.set_meal_pct,variant='ghost'));act2.addWidget(button('Marcar plano como enviado',self.mark_plan_sent,variant='ghost'));act2.addStretch();lay.addLayout(act);lay.addLayout(act2)
         self.plan_total=Card(soft=True);self.plan_total_label=QLabel('Selecione um plano para ver o resumo.');self.plan_total.body.addWidget(self.plan_total_label);lay.addWidget(self.plan_total)
         self.plan_items=QTableWidget(0,5);self.plan_items.setHorizontalHeaderLabels(['Refeição','Item','Quantidade','kcal','Origem']);self.plan_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_items.verticalHeader().setVisible(False);lay.addWidget(self.plan_items);self.plan_table.itemSelectionChanged.connect(self.refresh_plan_summary);self.refresh_plans();return w
     def selected_plan_id(self):
@@ -372,6 +372,87 @@ class PatientDialog(QDialog):
         if ok:
             rid=int(choice.split(' - ',1)[0]);portions,ok2=QInputDialog.getDouble(self,'Porções','Quantidade de porções',1,0.1,20,1)
             if ok2:self.pl.add_recipe(pid,self.food_meal.currentText().strip() or 'Refeição',rid,portions);self.refresh_plan_summary()
+    def generate_meal_proposal(self):
+        from nutridesktop.services.meal_optimizer import Candidate, Target, generate_draft
+        from nutridesktop.services.plans import NUTRIENTS
+        plan_id = self.selected_plan_id()
+        if not plan_id:return
+        plan = next((p for p in self.pl.list(self.pid) if p['id'] == plan_id), None)
+        if not plan or plan['status'] != 'Ativo' or self.pl.items(plan_id):
+            QMessageBox.information(self, 'Gerar proposta', 'Crie e selecione um plano ativo vazio. Nenhum plano existente será substituído.');return
+        with self.pl.db.connect() as conn:
+            target_rows = conn.execute('SELECT * FROM plano_metas WHERE plano_id=? ORDER BY nutriente', (plan_id,)).fetchall()
+            meal_rows = conn.execute('SELECT * FROM refeicao_metas WHERE plano_id=? ORDER BY refeicao', (plan_id,)).fetchall()
+        targets = [Target(t['nutriente'], t['limite_min'], t['limite_max']) for t in target_rows if t['limite_min'] is not None or t['limite_max'] is not None]
+        if not any(t.nutrient == 'kcal' and t.minimum is not None and t.minimum > 0 for t in targets):
+            QMessageBox.information(self, 'Gerar proposta', 'Configure primeiro as metas macro e seus limites energéticos.');return
+        if meal_rows:
+            tolerance, ok = QInputDialog.getDouble(self, 'Distribuição por refeição', 'Margem relativa permitida (%) para as metas de refeição:', 10, 0, 100, 1)
+            if not ok:return
+            for row in meal_rows:
+                goal = float(plan['vet_meta'] or 0) * float(row['percentual_vet']) / 100
+                targets.append(Target('kcal', goal * (1-tolerance/100), goal * (1+tolerance/100), row['refeicao']))
+        dlg = QDialog(self);dlg.setWindowTitle('Proposta de plano alimentar — revisão profissional');dlg.resize(760,480)
+        layout = QVBoxLayout(dlg)
+        help_label = QLabel('Selecione apenas alimentos permitidos para este paciente, após verificar alergias, intolerâncias e demais restrições. Defina porções por refeição.')
+        help_label.setWordWrap(True);layout.addWidget(help_label)
+        table = QTableWidget(0,4);table.setHorizontalHeaderLabels(['Alimento','Refeição','Faixa (g)','Preferência (g)'])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);layout.addWidget(table)
+        options, names = [], []
+        def refresh():
+            table.setRowCount(len(options))
+            for r,(candidate,name) in enumerate(zip(options,names)):
+                for c,value in enumerate((name,candidate.meal,f'{candidate.min_g}–{candidate.max_g}',candidate.preferred_g)):
+                    table.setItem(r,c,item(value))
+        def add():
+            picker = FoodSearchDialog(self.fr,dlg)
+            if picker.exec()!=QDialog.Accepted or not picker.selected:return
+            food=picker.selected
+            meal,ok=QInputDialog.getItem(dlg,'Refeição','Refeição permitida',['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia'],0,True)
+            if not ok or not meal.strip():return
+            if any(c.food_id==food['id'] and c.meal==meal.strip() for c in options):
+                QMessageBox.warning(dlg,'Opção repetida','Este alimento já está nesta refeição.');return
+            minimum,ok=QInputDialog.getInt(dlg,'Porção','Mínimo se selecionado (g)',50,5,5000,5)
+            if not ok:return
+            maximum,ok=QInputDialog.getInt(dlg,'Porção','Máximo (g)',max(minimum,200),minimum,5000,5)
+            if not ok:return
+            preferred,ok=QInputDialog.getInt(dlg,'Porção','Quantidade preferida (g)',min(max(minimum,100),maximum),minimum,maximum,5)
+            if not ok:return
+            options.append(Candidate(food['id'],meal.strip(),{n:food[n] for n in NUTRIENTS},minimum,maximum,preferred))
+            names.append(food['descricao']);refresh()
+        def remove():
+            row=table.currentRow()
+            if row>=0:options.pop(row);names.pop(row);refresh()
+        actions=QHBoxLayout();actions.addWidget(button('Adicionar opção',add,True));actions.addWidget(button('Remover opção',remove));actions.addWidget(button('Cancelar',dlg.reject));actions.addWidget(button('Calcular proposta',dlg.accept));layout.addLayout(actions)
+        if dlg.exec()!=QDialog.Accepted or not options:return
+        try:result=generate_draft(options,targets)
+        except ImportError:
+            QMessageBox.warning(self,'Gerador offline','O componente local OR-Tools não está instalado nesta distribuição. O planejamento manual continua disponível.');return
+        except Exception as exc:show_error(self,'Gerar proposta',exc);return
+        if not result.items:
+            QMessageBox.information(self,'Gerar proposta','Não foi encontrada uma solução validada. Revise metas, porções e opções permitidas. Nenhum dado foi alterado.');return
+        labels={(c.food_id,c.meal):name for c,name in zip(options,names)}
+        lines=[f'{d.meal}: {labels[d.food_id,d.meal]} — {d.grams} g' for d in result.items]
+        lines+=['','Totais (N/D = dado indisponível):']
+        lines+=[f'{n}: {v:.1f}' if v is not None else f'{n}: N/D' for n,v in result.totals.items()]
+        lines+=['','Revise os alimentos, as restrições clínicas e os totais. Aplicar ao plano vazio selecionado?']
+        if QMessageBox.question(self,'Revisão obrigatória','\n'.join(lines))!=QMessageBox.Yes:return
+        try:
+            with self.pl.db.transaction() as conn:
+                current=conn.execute('SELECT paciente_id,status,vet_meta FROM planos WHERE id=?',(plan_id,)).fetchone()
+                if not current or current['paciente_id']!=self.pid or current['status']!='Ativo' or current['vet_meta']!=plan['vet_meta'] or conn.execute('SELECT 1 FROM plano_itens WHERE plano_id=?',(plan_id,)).fetchone():
+                    raise ValueError('O plano mudou. Gere uma nova proposta.')
+                if [tuple(r) for r in conn.execute('SELECT * FROM plano_metas WHERE plano_id=? ORDER BY nutriente',(plan_id,))]!=[tuple(r) for r in target_rows] or [tuple(r) for r in conn.execute('SELECT * FROM refeicao_metas WHERE plano_id=? ORDER BY refeicao',(plan_id,))]!=[tuple(r) for r in meal_rows]:
+                    raise ValueError('As metas mudaram. Gere uma nova proposta.')
+                for d in result.items:
+                    candidate=next(c for c in options if c.food_id==d.food_id and c.meal==d.meal)
+                    food=conn.execute('SELECT * FROM alimentos WHERE id=?',(d.food_id,)).fetchone()
+                    if not food or any(food[n]!=candidate.nutrients[n] for n in NUTRIENTS):
+                        raise ValueError('A composição de um alimento mudou. Gere uma nova proposta.')
+                    conn.execute('INSERT INTO plano_itens(plano_id,refeicao,alimento_id,quantidade_g) VALUES(?,?,?,?)',(plan_id,d.meal,d.food_id,d.grams))
+                self.pl._snapshot(conn,plan_id)
+            self.refresh_plan_summary()
+        except Exception as exc:show_error(self,'Gerar proposta',exc)
     def set_macro_targets(self):
         pid=self.selected_plan_id()
         if not pid:return
