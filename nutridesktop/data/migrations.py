@@ -181,6 +181,13 @@ ALTER TABLE alimentos ADD COLUMN acido_alfa_linolenico REAL;
 ALTER TABLE alimentos ADD COLUMN epa REAL;
 ALTER TABLE alimentos ADD COLUMN dha REAL;
 '''),
+Migration(18,"portal_read_cache",r'''
+CREATE TABLE IF NOT EXISTS portal_patient_cache(
+ paciente_id INTEGER PRIMARY KEY REFERENCES pacientes(id) ON DELETE CASCADE,
+ workspace TEXT NOT NULL, remote_patient_id TEXT NOT NULL,
+ payload_json TEXT NOT NULL, refreshed_at TEXT NOT NULL
+);
+'''),
 ]
 
 def current_version(conn: sqlite3.Connection) -> int:
