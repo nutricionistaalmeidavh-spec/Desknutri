@@ -101,7 +101,7 @@ class CloudSyncPanel(QWidget):
         if session:
             def synced(counts):
                 sent, received = counts
-                self.status.setText(f"Conta {session.username} · {sent} enviados · {received} recebidos.")
+                self.status.setText(f"Conta {session.username} · {sent} enviados · {received} recebidos."+(" Diário do portal não atualizado." if getattr(self.sync,"portal_cache_error",False) else ""))
             self.run(lambda: self.sync.sync(session), synced, "Sincronizando alterações…")
 
     def auto_sync(self):
