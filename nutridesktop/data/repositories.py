@@ -436,9 +436,11 @@ class ClinicalPackRepository(BaseRepo):
         with self.db.transaction() as c:c.execute("UPDATE patient_clinical_packs SET ativo=0,deactivated_at=CURRENT_TIMESTAMP WHERE paciente_id=? AND pack_slug=?",(pid,slug))
     def active(self,pid):
         with self.db.connect() as c:return c.execute("SELECT * FROM patient_clinical_packs WHERE paciente_id=? AND ativo=1 ORDER BY pack_slug",(pid,)).fetchall()
-    def save_record(self,pid,slug,data,record_date=None,notes=""):
+    def save_record(self,pid,slug,data,record_date=None,notes="",*,activate=False):
         day=record_date or date.today().isoformat();payload=json.dumps(data,ensure_ascii=False,default=str)
         with self.db.transaction() as c:
+            if activate:
+                c.execute("INSERT INTO patient_clinical_packs(paciente_id,pack_slug,ativo) VALUES(?,?,1) ON CONFLICT(paciente_id,pack_slug) DO UPDATE SET ativo=1,deactivated_at=NULL",(pid,slug))
             cur=c.execute("INSERT INTO clinical_pack_records(paciente_id,pack_slug,record_date,data_json,notes) VALUES(?,?,?,?,?)",(pid,slug,day,payload,notes));rid=cur.lastrowid
             c.execute("INSERT INTO timeline_events(paciente_id,event_type,event_date,title,entity_id,metadata_json) VALUES(?,?,?,?,?,?)",(pid,'pack_clinico',day,f'Acompanhamento - {slug}',rid,json.dumps({'pack_slug':slug},ensure_ascii=False)));return rid
     def records(self,pid,slug=None):
