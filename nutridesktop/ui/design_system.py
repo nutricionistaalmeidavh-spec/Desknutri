@@ -28,21 +28,25 @@ class Card(QFrame):
             shadow.setColor(QColor(38,22,30,22))
             self.setGraphicsEffect(shadow)
 
-def domain_icon(name, size=22, parent=None):
-    app=QApplication.instance()
-    manager=app.property('theme_manager') if app else None
-    label=QLabel(parent)
-    label.setObjectName('domainIcon')
-    label.setFixedSize(size+18,size+18)
-    label.setAlignment(Qt.AlignCenter)
-    def refresh(key=None):
-        label.setPixmap(icon(name,get_theme(key or getattr(manager,'key',None)).accent,size).pixmap(size,size))
-    refresh()
-    if manager is not None:
-        # Bound QWidget slot lifetime follows the widget; disconnect on destruction.
-        manager.theme_changed.connect(refresh)
-        label.destroyed.connect(lambda: manager.theme_changed.disconnect(refresh))
-    return label
+class DomainIcon(QLabel):
+    def __init__(self,name,size=22,parent=None):
+        super().__init__(parent)
+        self.glyph,self.glyph_size=name,size
+        self.setObjectName('domainIcon')
+        self.setFixedSize(size+18,size+18)
+        self.setAlignment(Qt.AlignCenter)
+        app=QApplication.instance()
+        manager=app.property('theme_manager') if app else None
+        self.refresh(getattr(manager,'key',None))
+        if manager is not None:
+            manager.theme_changed.connect(self.refresh)
+
+    def refresh(self,key=None):
+        size=self.glyph_size
+        self.setPixmap(icon(self.glyph,get_theme(key).accent,size).pixmap(size,size))
+
+def domain_icon(name,size=22,parent=None):
+    return DomainIcon(name,size,parent)
 
 def domain_heading(text, glyph):
     widget=QWidget()
