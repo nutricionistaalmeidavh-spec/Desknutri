@@ -13,7 +13,7 @@ from .view_models import NAV_GROUPS,age_label
 from nutridesktop.data.repositories import PatientRepository,AgendaRepository,RecipeRepository,FoodRepository,TemplateRepository,ProtocolRepository
 from nutridesktop.core.validation import required_text,email,iso_date,number
 from nutridesktop.services.growth import GrowthService
-from nutridesktop.services.plans import recipe_nutrients
+from nutridesktop.services.plans import recipe_nutrient_details, display_nutrient
 from nutridesktop.services.templates import render_template,STYLE_PRESETS
 from nutridesktop.services.pending_actions import collect_pending_actions
 from nutridesktop.services.backup import create_backup,restore_backup,validate_backup
@@ -288,8 +288,8 @@ class MainWindow(QMainWindow):
         if not hasattr(self,'rec_table'):return
         rows=self.rr.list();self.rec_table.setRowCount(len(rows))
         for r,x in enumerate(rows):
-            n=recipe_nutrients(x['id'],self.rr)
-            for c,y in enumerate([x['id'],x['nome'],x['categoria'] or '',x['tags'] or '',x['porcoes'],round(n.get('kcal',0),1),round(n.get('proteina',0),1)]):self.rec_table.setItem(r,c,item(y))
+            n=recipe_nutrient_details(x['id'],self.rr)
+            for c,y in enumerate([x['id'],x['nome'],x['categoria'] or '',x['tags'] or '',x['porcoes'],display_nutrient(n.get('kcal'), 1),display_nutrient(n.get('proteina'), 1)]):self.rec_table.setItem(r,c,item(y))
     def create_recipe(self):
         try:self.rr.create(required_text(self.rec_name.text(),'Receita'),self.rec_category.text().strip(),number(self.rec_serv.text(),'Porções',1,100),self.rec_method.toPlainText().strip(),self.rec_tags.text().strip());self.refresh_recipes();self.rec_name.clear();self.rec_method.clear()
         except Exception as e:show_error(self,'Receita',e)
