@@ -109,3 +109,18 @@ def import_records(database, source, edition, records):
                       (food_id, source, normalized["source_id"], edition, digest))
             result["inserted"] += 1
     return result
+
+def restore_source_provenance(c, food_id, payload):
+    """Restore metadata in the same transaction as the synchronized food."""
+    import re
+    data=json.loads(payload)
+    fields=("source","source_id","edition","payload_sha256","imported_at")
+    if not isinstance(data,dict) or set(data)!=set(fields):raise ValueError("Proveniência inválida.")
+    if data["source"] not in {"USDA","Open Food Facts","TACO"} or any(not isinstance(data[k],str) or not data[k].strip() or len(data[k])>512 for k in fields):
+        raise ValueError("Proveniência inválida.")
+    if not re.fullmatch("[0-9a-f]{64}",data["payload_sha256"]):raise ValueError("Hash de proveniência inválido.")
+    old=c.execute("SELECT source,source_id,edition,payload_sha256,imported_at FROM food_source_records WHERE food_id=?",(food_id,)).fetchone()
+    if old:
+        if tuple(old)[:4]!=tuple(data[k] for k in fields[:4]):raise ValueError("Conflito de proveniência; mantenha a fonte original.")
+        return
+    c.execute("INSERT INTO food_source_records(food_id,source,source_id,edition,payload_sha256,imported_at) VALUES(?,?,?,?,?,?)",(food_id,*(data[k] for k in fields)))
