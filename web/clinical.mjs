@@ -69,21 +69,57 @@ export function assessment(sex, birth, values) {
 
 export const nutrients = {kcal:"Energia (kcal)", proteina:"Proteína (g)", lipideos:"Lipídios (g)", carboidrato:"Carboidrato (g)",
     fibra:"Fibra (g)", calcio:"Cálcio (mg)", ferro:"Ferro (mg)", zinco:"Zinco (mg)", magnesio:"Magnésio (mg)",
-    vitamina_c:"Vitamina C (mg)", sodio:"Sódio (mg)", potassio:"Potássio (mg)"};
+    vitamina_c:"Vitamina C (mg)", sodio:"Sódio (mg)", potassio:"Potássio (mg)",
+    fosforo:"Fosforo (mg)",
+    cobre:"Cobre (mg)",
+    tiamina:"Tiamina (mg)",
+    riboflavina:"Riboflavina (mg)",
+    piridoxina:"Piridoxina (mg)",
+    niacina:"Niacina (mg)",
+    vitamina_a_rae:"Vitamina a rae (µg)",
+    vitamina_d:"Vitamina d (µg)",
+    vitamina_e:"Vitamina e (mg)",
+    vitamina_k:"Vitamina k (µg)",
+    vitamina_b12:"Vitamina b12 (µg)",
+    folato:"Folato (µg)",
+    selenio:"Selenio (µg)",
+    triptofano:"Triptofano (mg)",
+    treonina:"Treonina (mg)",
+    isoleucina:"Isoleucina (mg)",
+    leucina:"Leucina (mg)",
+    lisina:"Lisina (mg)",
+    metionina:"Metionina (mg)",
+    cistina:"Cistina (mg)",
+    fenilalanina:"Fenilalanina (mg)",
+    tirosina:"Tirosina (mg)",
+    valina:"Valina (mg)",
+    histidina:"Histidina (mg)",
+    acido_linoleico:"Acido linoleico (g)",
+    acido_alfa_linolenico:"Acido alfa linolenico (g)",
+    epa:"Epa (g)",
+    dha:"Dha (g)" };
 
-export function planTotals(store, planId) {
-    const totals = Object.fromEntries(Object.keys(nutrients).map(key => [key, 0]));
-    const read = id => store.get(id)?.payload.values;
-    const ingredients = store.list("receita_ingredientes");
-    for (const line of store.list("plano_itens").filter(row => row.payload.refs.plano_id === planId)) {
-        const { refs, values } = line.payload;
-        const ingredientsForRecipe = refs.receita_id ? ingredients.filter(row => row.payload.refs.receita_id === refs.receita_id) : [];
-        for (const key of Object.keys(nutrients)) {
-            totals[key] += refs.alimento_id ? (Number(read(refs.alimento_id)?.[key]) || 0) * (values.quantidade_g || 0) / 100 :
-                ingredientsForRecipe.reduce((acc, entry) => acc + (Number(read(entry.payload.refs.alimento_id)?.[key]) || 0) *
-                    (entry.payload.values.quantidade_g || 0) / 100, 0) /
-                Math.max(Number(read(refs.receita_id)?.porcoes) || 1, 1) * (values.quantidade_porcoes || 1);
-        }
-    }
-    return totals;
+// Unknown composition is not zero. Numeric zero remains a valid value.
+const number=value=>typeof value==="number"&&Number.isFinite(value)&&value>=0?value:null;
+export function planTotals(store,planId){
+ const totals=Object.fromEntries(Object.keys(nutrients).map(k=>[k,0]));
+ const read=id=>store.get(id)?.payload?.values;
+ const ingredients=store.list("receita_ingredientes");
+ for(const line of store.list("plano_itens").filter(row=>row.payload.refs.plano_id===planId)){
+  const {refs,values}=line.payload;
+  const recipe=refs.receita_id?read(refs.receita_id):null;
+  const rows=refs.receita_id?ingredients.filter(row=>row.payload.refs.receita_id===refs.receita_id):[];
+  const scaled=(food,k,qty)=>{const q=number(qty),n=number(food?.[k]);return q===0?0:q===null||n===null?null:n*q/100;};
+  for(const k of Object.keys(nutrients)){
+   let value=null;
+   if(refs.alimento_id)value=scaled(read(refs.alimento_id),k,values.quantidade_g);
+   else if(recipe&&rows.length&&number(recipe.porcoes)>0){
+    const q=number(values.quantidade_porcoes??1);
+    const parts=rows.map(row=>scaled(read(row.payload.refs.alimento_id),k,row.payload.values.quantidade_g));
+    if(q===0)value=0;else if(q!==null&&parts.every(v=>v!==null))value=parts.reduce((a,b)=>a+b,0)*q/recipe.porcoes;
+   }
+   totals[k]=totals[k]===null||value===null?null:totals[k]+value;
+  }
+ }
+ return totals;
 }
