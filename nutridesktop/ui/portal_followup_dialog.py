@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QLabel,QTableWidget,QHeaderView
 from .common import button,item
-from nutridesktop.services.portal_cache import cached_followup
+from nutridesktop.services.portal_cache import cached_followup,followup_summary
 
 class PortalFollowupDialog(QDialog):
     def __init__(self,db,pid,parent=None):
@@ -14,6 +14,19 @@ class PortalFollowupDialog(QDialog):
         else:
             stamp=QLabel("Última cópia: "+data['refreshed_at']+(" • até 500 registros recentes" if data.get('truncated') else ""))
             stamp.setWordWrap(True);root.addWidget(stamp)
+            summary=followup_summary(data)
+            compare=QTableWidget(len(summary),8)
+            compare.setHorizontalHeaderLabels(["Data","Versão","Cobertura","Energia","Proteína","Carboidrato","Lipídios","Água (mL)"])
+            compare.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+            compare.setEditTriggers(QTableWidget.NoEditTriggers)
+            for i,d in enumerate(reversed(summary)):
+                pct=lambda k: "N/D" if d["percent"][k] is None else f"{d['percent'][k]:.1f}%"
+                values=[d["day"],d["version"] or "—",{"complete":"Completo","partial":"Parcial","unreported":"Não informado"}.get(d["coverage"],"N/D"),
+                        *(pct(k) for k in ("kcal","proteina","carboidrato","lipideos")),d["water"]]
+                for col,value in enumerate(values):compare.setItem(i,col,item(value))
+            root.addWidget(QLabel("Consumo registrado × plano publicado (dias completos e quantificados)"))
+            root.addWidget(compare)
+            root.addWidget(QLabel("Diário compartilhado"))
             table=QTableWidget(0,4);table.setHorizontalHeaderLabels(["Data","Tipo","Registro","Foto"]);table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);table.setEditTriggers(QTableWidget.NoEditTriggers)
             rows=sorted(data.get('entries',[]),key=lambda e:e.get('day',''),reverse=True);table.setRowCount(len(rows))
             for i,e in enumerate(rows):
