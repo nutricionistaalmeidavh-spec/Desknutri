@@ -639,6 +639,7 @@ export function workspace({store, commit, upload, download, openPatient, notify,
 
     function foodEditor(row) {
         const old=vals(row);
+        if(row&&(old.nd_source_json||["USDA","Open Food Facts","TACO"].includes(old.origem)))return notify("Este alimento tem composição de fonte versionada. Cadastre um alimento personalizado em vez de alterar o original.");
         edit(row?"Editar alimento":"Novo alimento",[
             text("descricao","Descrição",old.descricao,required),text("categoria","Categoria",old.categoria),
             ...Object.entries(nutrients).map(([key,label])=>numeric(key,label,old[key])),
