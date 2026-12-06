@@ -37,3 +37,33 @@ def test_motion_preference_persists_and_env_overrides(tmp_path, monkeypatch):
     assert not pref.reduced()
     monkeypatch.setenv("NUTRIDESK_REDUCE_MOTION", "TRUE")
     assert pref.reduced()
+
+def test_sidebar_toggle_preserves_navigation_and_accessible_names(app):
+    from PySide6.QtWidgets import QLabel, QFrame, QScrollArea, QWidget
+    from nutridesktop.ui.refinement import UiRefinementMixin
+
+    class Shell(UiRefinementMixin, QWidget):
+        pass
+
+    shell = Shell()
+    shell.sidebar_collapsed = False
+    shell.sidebar_brand = QLabel("NutriDesk", shell)
+    shell.sidebar_profile = QFrame(shell)
+    shell.sidebar_scroll = QScrollArea(shell)
+    shell.sidebar_toggle = QPushButton(shell)
+    shell.sidebar_new_consultation = QPushButton("Nova consulta", shell)
+    shell.sidebar_new_consultation.setAccessibleName("Nova consulta")
+    shell.nav_sections = {"TRABALHO": QLabel("TRABALHO", shell)}
+    shell.nav = {"Pacientes": QPushButton("Pacientes", shell)}
+    shell.nav["Pacientes"].setAccessibleName("Pacientes")
+    shell.toggle_sidebar()
+    assert shell.sidebar_scroll.width() == 82
+    assert shell.nav["Pacientes"].text() == ""
+    assert shell.nav["Pacientes"].accessibleName() == "Pacientes"
+    assert not shell.nav["Pacientes"].icon().isNull()
+    assert shell.sidebar_toggle.accessibleName() == "Expandir menu"
+    shell.toggle_sidebar()
+    assert shell.sidebar_scroll.width() == 218
+    assert shell.nav["Pacientes"].text() == "Pacientes"
+    assert shell.sidebar_toggle.accessibleName() == "Recolher menu"
+    shell.close()
