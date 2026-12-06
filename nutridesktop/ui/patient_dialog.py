@@ -118,6 +118,7 @@ class PatientDialog(QDialog):
         if p and p['sexo']=='F':right.body.addWidget(button('Gestação / lactação',self.open_maternal_context))
         right.body.addWidget(button('Exames laboratoriais',self.open_labs))
         right.body.addWidget(button('Packs clínicos',self.open_clinical_packs))
+        right.body.addWidget(button('Acompanhamento do portal',self.open_portal_followup))
         right.body.addWidget(button('Comparação longitudinal',self.show_longitudinal_comparison))
         right.body.addWidget(button('Enviar via WhatsApp',self.open_whatsapp))
         right.body.addWidget(button('Gerar relatório',lambda:self.tabs.setCurrentIndex(5)));right.body.addStretch();cols.addWidget(right,1);lay.addLayout(cols);lay.addStretch();return w
@@ -143,6 +144,9 @@ class PatientDialog(QDialog):
     def open_labs(self):
         from .labs_dialog import LabsDialog
         LabsDialog(self.pid,self.pr.db,self).exec();self.refresh_timeline()
+    def open_portal_followup(self):
+        from .portal_followup_dialog import PortalFollowupDialog
+        PortalFollowupDialog(self.pr.db,self.pid,self).exec()
     def open_clinical_packs(self):
         from .clinical_packs_dialog import ClinicalPacksDialog
         ClinicalPacksDialog(self.pid,self.pr.db,self).exec();self.refresh_timeline()
