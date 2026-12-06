@@ -170,7 +170,7 @@ async function download(record) {
 }
 
 const api=workspace({store,commit,upload:file=>client.uploadFile(file).catch(error=>{throw Error(friendly(error));}),
-    download,openPatient,notify,atomicAction,atomicEnabled:()=>atomicReady});
+    download,openPatient,notify,atomicAction,atomicEnabled:()=>atomicReady,portalRequest:(...args)=>client.portal(...args)});
 
 function exportPage() {
     const safe=value=>{
@@ -247,7 +247,7 @@ function login(register=false) {
     shell.append(el("div","NutriDesk","brand"),heading(register?"Criar conta":"Entre no NutriDesk",
         register?"Use pelo menos 15 caracteres na senha.":"Acesse seu consultório e os registros sincronizados."));
     form.append(username,password,submit,error);
-    shell.append(form,toggle);
+    const patientLink=el('a','Portal do paciente');patientLink.href='./portal.html';shell.append(form,toggle,patientLink);
     form.addEventListener("submit",async event=>{
         event.preventDefault();error.textContent="";submit.disabled=toggle.disabled=true;
         const name=username.lastChild.value.trim().toLowerCase(), secret=password.lastChild.value;

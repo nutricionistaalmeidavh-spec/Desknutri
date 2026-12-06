@@ -1,12 +1,13 @@
+import {withPatientPortal} from "./portal.mjs";
 import {withAtomicSync} from "./atomic-sync.mjs";
 
 const mime={html:"text/html; charset=utf-8",css:"text/css; charset=utf-8",mjs:"application/javascript; charset=utf-8",
     js:"application/javascript; charset=utf-8",json:"application/json; charset=utf-8",png:"image/png",
     txt:"text/plain; charset=utf-8",webmanifest:"application/manifest+json"};
-const policy="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self'";
+const policy="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; worker-src 'self'";
 
 export function createWorker(p1,{release,files}) {
-    const sync=withAtomicSync(p1);
+    const sync=withPatientPortal(withAtomicSync(p1));
     const approved=new Map(Object.entries(files));
     return {
         async fetch(request,env,ctx){
