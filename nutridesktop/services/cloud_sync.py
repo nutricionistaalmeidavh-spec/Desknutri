@@ -178,7 +178,7 @@ def local_path(db, entity, value):
     return path if path and path.is_relative_to(root) and path.is_file() else None
 
 
-def encode(db, entity, table, row, ids):
+def encode(db, entity, table, row, ids, c=None):
     values = dict(row)
     if table.key == "id":
         values.pop("id", None)
@@ -188,6 +188,9 @@ def encode(db, entity, table, row, ids):
         linked = ids.get((target, str(local_key)))
         if linked:
             links[key] = linked
+    if entity == "alimentos" and c is not None:
+        source = c.execute("SELECT source,source_id,edition,payload_sha256,imported_at FROM food_source_records WHERE food_id=?",(row["id"],)).fetchone()
+        if source:values["nd_source_json"]=canonical(dict(source))
     payload = {"values": values, "refs": links}
     path = None
     if entity in FILE_TABLES:
@@ -233,7 +236,7 @@ def snapshot(c, db, tables):
             seen.add(key)
             if key in pending:
                 continue
-            payload, path = encode(db, entity, tables[entity], row, ids)
+            payload, path = encode(db, entity, tables[entity], row, ids, c)
             hashed = digest(canonical(payload).encode())
             if hashed != known[key]["digest"]:
                 queue(c, known[key], payload, hashed, path)
@@ -374,7 +377,7 @@ def apply_rows(c, db, records, files):
             raise SyncProblem("O servidor retornou um tipo de registro divergente.")
         if previous:
             row = read_row(c, entity, tables[entity], previous["local_key"])
-            current = digest(canonical(encode(db, entity, tables[entity], row, ids)[0]).encode()) if row else None
+            current = digest(canonical(encode(db, entity, tables[entity], row, ids, c)[0]).encode()) if row else None
             if current != previous["digest"]:
                 raise SyncProblem("O mesmo registro recebeu alterações no desktop e na web. Os dados locais foram preservados.")
         known_records.append((change, previous))
@@ -417,7 +420,7 @@ def apply_rows(c, db, records, files):
 
     for change, entity, rid, key, table in applied:
         row = read_row(c, entity, table, key)
-        hashed = digest(canonical(encode(db, entity, table, row, ids)[0]).encode()) if row else None
+        hashed = digest(canonical(encode(db, entity, table, row, ids, c)[0]).encode()) if row else None
         c.execute("""INSERT INTO nd_sync_rows(entity,local_key,record_id,version,digest,deleted)
                      VALUES(?,?,?,?,?,?) ON CONFLICT(entity,local_key) DO UPDATE SET
                      version=excluded.version,digest=excluded.digest,deleted=excluded.deleted,record_id=excluded.record_id""",
@@ -471,3 +474,6 @@ def write_row(c, db, change, table, key, targets, file, previous):
     conflict = f"DO UPDATE SET {update}" if update else "DO NOTHING"
     c.execute(f"INSERT INTO {entity}({','.join(columns)}) VALUES({placeholders}) "
               f"ON CONFLICT({table.key}) {conflict}", list(values.values()))
+    if entity=="alimentos" and "nd_source_json" in payload["values"]:
+        from nutridesktop.services.food_sources import restore_source_provenance
+        restore_source_provenance(c,int(key),payload["values"]["nd_source_json"])
