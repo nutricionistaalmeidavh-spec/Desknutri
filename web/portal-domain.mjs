@@ -55,16 +55,19 @@ export function shoppingList(plan){
  for(const item of plan?.items??[]){const key=JSON.stringify([item.name,item.unit]);const old=grouped.get(key);grouped.set(key,{name:item.name,unit:item.unit,quantity:(old?.quantity??0)+item.quantity});}
  return [...grouped.values()];
 }
-export function followup(entries,plan) {
+export function followup(entries,plan,publications=[]) {
+ const versions=new Map(publications.map(p=>[p.publication_id,p]));
+ if(plan)versions.set(plan.publication_id,{...plan,prescribed:totals(plan.items)});
  const groups=new Map();
  for(const e of entries){if(!groups.has(e.day))groups.set(e.day,[]);groups.get(e.day).push(e);}
  const days=[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([day,rows])=>{
   const meals=rows.filter(e=>e.kind==="meal"),review=rows.filter(e=>e.kind==="review").at(-1);
-  const matched=meals.filter(e=>e.publication_id===plan?.publication_id&&e.nutrients);
-  const comparable=Boolean(plan&&review?.coverage==="complete"&&meals.length&&matched.length===meals.length);
+  const selected=meals[0]?.publication_id,version=versions.get(selected);
+  const matched=meals.filter(e=>e.publication_id===selected&&e.nutrients);
+  const comparable=Boolean(version&&review?.coverage==="complete"&&meals.length&&matched.length===meals.length);
   const consumed=totals(matched);
-  const prescribed=totals(plan?.items??[]);
-  return {day,mealCount:meals.length,matched:matched.length,coverage:review?.coverage??"unreported",comparable,
+  const prescribed=version?.prescribed??totals([]);
+  return {day,version:version?.version??null,mealCount:meals.length,matched:matched.length,coverage:review?.coverage??"unreported",comparable,
    consumed, prescribed,percent:Object.fromEntries(keys.map(k=>[k,comparable&&consumed[k]!=null&&prescribed[k]>0?100*consumed[k]/prescribed[k]:null])),
    water:rows.filter(e=>e.kind==="water").reduce((a,e)=>a+e.ml,0),
    difficulties:rows.filter(e=>e.kind==="review"&&e.difficulty).map(e=>e.difficulty),
