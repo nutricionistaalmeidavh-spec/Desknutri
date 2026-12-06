@@ -157,6 +157,30 @@ CREATE TABLE IF NOT EXISTS food_source_records(
  PRIMARY KEY(source,source_id,edition)
 );
 '''),
+Migration(17,"advanced_nutrient_columns",r'''
+ALTER TABLE alimentos ADD COLUMN vitamina_a_rae REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_d REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_e REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_k REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_b12 REAL;
+ALTER TABLE alimentos ADD COLUMN folato REAL;
+ALTER TABLE alimentos ADD COLUMN selenio REAL;
+ALTER TABLE alimentos ADD COLUMN triptofano REAL;
+ALTER TABLE alimentos ADD COLUMN treonina REAL;
+ALTER TABLE alimentos ADD COLUMN isoleucina REAL;
+ALTER TABLE alimentos ADD COLUMN leucina REAL;
+ALTER TABLE alimentos ADD COLUMN lisina REAL;
+ALTER TABLE alimentos ADD COLUMN metionina REAL;
+ALTER TABLE alimentos ADD COLUMN cistina REAL;
+ALTER TABLE alimentos ADD COLUMN fenilalanina REAL;
+ALTER TABLE alimentos ADD COLUMN tirosina REAL;
+ALTER TABLE alimentos ADD COLUMN valina REAL;
+ALTER TABLE alimentos ADD COLUMN histidina REAL;
+ALTER TABLE alimentos ADD COLUMN acido_linoleico REAL;
+ALTER TABLE alimentos ADD COLUMN acido_alfa_linolenico REAL;
+ALTER TABLE alimentos ADD COLUMN epa REAL;
+ALTER TABLE alimentos ADD COLUMN dha REAL;
+'''),
 ]
 
 def current_version(conn: sqlite3.Connection) -> int:
