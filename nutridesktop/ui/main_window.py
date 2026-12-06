@@ -386,6 +386,11 @@ class MainWindow(QMainWindow):
         backup_tab,bk=tab('Backup');self.settings_backup_layout=bk;bk.addWidget(section_title('Backup local'));row=QHBoxLayout();row.addWidget(button('Criar backup',self.backup,True));row.addWidget(button('Validar backup',self.validate_bak));row.addWidget(button('Restaurar backup',self.restore_bak));row.addStretch();bk.addLayout(row);bk.addWidget(muted('Backups podem ser protegidos por senha e são verificados por checksum.'));bk.addStretch()
         data_tab,dl=tab('Dados e portabilidade');self.settings_data_layout=dl;dl.addWidget(section_title('Dados locais'));dl.addWidget(muted(f'Banco: {DB_PATH}\nPasta de dados: {DATA_DIR}'));dl.addStretch()
         advanced,adv=tab('Avançado');self.settings_advanced_layout=adv;adv.addWidget(section_title('Recursos técnicos'));row3=QHBoxLayout();row3.addWidget(button('Ativar EFS',self.enable_local_encryption));row3.addWidget(button('Verificar EFS',self.local_encryption_status));row3.addWidget(button('Desativar EFS',self.disable_local_encryption));row3.addStretch();adv.addLayout(row3);adv.addWidget(muted('EFS é opcional e depende da edição do Windows/NTFS.'));adv.addStretch()
+        sync_page,sy=tab('Sincronização')
+        if not hasattr(self,'cloud_sync_panel'):
+            from .cloud_sync_panel import CloudSyncPanel
+            self.cloud_sync_panel=CloudSyncPanel(self.pr.db,self)
+        sy.addWidget(self.cloud_sync_panel)
         v.addWidget(tabs);return w
     def save_clinic_profile(self):
         try:
