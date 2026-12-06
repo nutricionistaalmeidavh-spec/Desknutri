@@ -226,7 +226,7 @@ QLabel#agendaFilterFeedback {{ background: {t.danger_soft}; color: {t.danger}; b
 QLabel#metricLabel {{ color: {t.text_secondary}; font-weight: 600; }}
 QLabel#metricValue {{ color: {t.text}; font-size: 24px; font-weight: 800; }}
 QLabel#comparisonValue {{ color: {t.text}; font-size: 15px; font-weight: 800; }}
-QLabel#comparisonDelta {{ color: {t.success}; font-size: 12px; font-weight: 700; }}
+QLabel#comparisonDelta {{ color: {t.text_secondary}; font-size: 12px; font-weight: 700; }}
 QLabel#sectionTitle {{ color: {t.text}; font-size: 15px; font-weight: 750; }}
 
 /* Prontuário */
