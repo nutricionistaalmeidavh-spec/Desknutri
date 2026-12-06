@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import Qt, QDate, QLocale, QTimer
+from PySide6.QtCore import Qt, QDate, QLocale, QTimer, QSize
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -45,6 +45,8 @@ from nutridesktop.ui_kit.components import (
     status_tone,
 )
 from nutridesktop.version import APP_VERSION
+from nutridesktop.ui_kit.icons import icon, NAV_ICONS
+from nutridesktop.ui_kit.theme import get_theme
 
 
 class UiRefinementMixin:
@@ -92,8 +94,12 @@ class UiRefinementMixin:
 
         brand = QLabel("NutriDesk")
         brand.setObjectName("brand")
+        self.sidebar_brand = brand
         sv.addWidget(brand)
-        sv.addWidget(button("Nova consulta", self.new_consultation, variant="primary"))
+        self.sidebar_new_consultation = button("Nova consulta", self.new_consultation, variant="primary")
+        self.sidebar_new_consultation.setAccessibleName("Nova consulta")
+        self.sidebar_new_consultation.setToolTip("Nova consulta • Ctrl+N")
+        sv.addWidget(self.sidebar_new_consultation)
         self.nav = {}
         self.nav_sections = {}
         for section, names in NAV_GROUPS.items():
@@ -107,8 +113,8 @@ class UiRefinementMixin:
                     lambda checked=False, page=name: self.show_page(page),
                     variant="ghost",
                 )
-                if name == "Pacientes":
-                    nav_button.setToolTip("Pacientes • Ctrl+P")
+                nav_button.setAccessibleName(name)
+                nav_button.setToolTip("Pacientes • Ctrl+P" if name == "Pacientes" else name)
                 sv.addWidget(nav_button)
                 self.nav[name] = nav_button
 
@@ -122,11 +128,14 @@ class UiRefinementMixin:
         version = QLabel(f"v{APP_VERSION}")
         version.setObjectName("muted")
         profile_layout.addWidget(version)
+        self.sidebar_profile = profile
         sv.addWidget(profile)
         sidebar_scroll = QScrollArea()
         sidebar_scroll.setObjectName("sidebarScroll")
         sidebar_scroll.setWidgetResizable(True)
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sidebar_scroll = sidebar_scroll
+        self.sidebar_collapsed = False
         sidebar_scroll.setFixedWidth(218)
         sidebar_scroll.setWidget(side)
         outer.addWidget(sidebar_scroll)
@@ -141,6 +150,9 @@ class UiRefinementMixin:
         topbar_layout = QHBoxLayout(topbar)
         topbar_layout.setContentsMargins(22, 9, 22, 9)
         topbar_layout.setSpacing(10)
+        self.sidebar_toggle = button("", self.toggle_sidebar, variant="ghost", compact=True)
+        self.sidebar_toggle.setFixedSize(36, 36)
+        topbar_layout.addWidget(self.sidebar_toggle)
         self.topbar_context = QLabel("NutriDesk  /  Dashboard")
         self.topbar_context.setObjectName("topbarContext")
         topbar_layout.addWidget(self.topbar_context)
@@ -166,6 +178,51 @@ class UiRefinementMixin:
         self.stack.currentChanged.connect(lambda _: content_scroll.verticalScrollBar().setValue(0))
         main_layout.addWidget(content_scroll, 1)
         outer.addWidget(main, 1)
+        self._refresh_shell_icons()
+
+    def _refresh_shell_icons(self):
+        if not hasattr(self, "sidebar_toggle"):
+            return
+        manager = getattr(self, "theme_manager", None)
+        theme = get_theme(manager.key if manager is not None else None)
+        for name, nav_button in self.nav.items():
+            color = theme.active_text if nav_button.property("active") else theme.text_secondary
+            nav_button.setIcon(icon(NAV_ICONS.get(name, "circle-help"), color))
+            nav_button.setIconSize(QSize(18, 18))
+        self.sidebar_new_consultation.setIcon(icon("plus", theme.accent_contrast))
+        self.sidebar_new_consultation.setIconSize(QSize(18, 18))
+        label = "Expandir menu" if self.sidebar_collapsed else "Recolher menu"
+        self.sidebar_toggle.setIcon(icon("panel-left-open" if self.sidebar_collapsed else "panel-left-close", theme.text_secondary))
+        self.sidebar_toggle.setIconSize(QSize(20, 20))
+        self.sidebar_toggle.setToolTip(label)
+        self.sidebar_toggle.setAccessibleName(label)
+
+    def _apply_theme(self, key):
+        super()._apply_theme(key)
+        self._refresh_shell_icons()
+
+    def _mark_nav(self, name):
+        super()._mark_nav(name)
+        self._refresh_shell_icons()
+
+    def toggle_sidebar(self):
+        self.sidebar_collapsed = not self.sidebar_collapsed
+        collapsed = self.sidebar_collapsed
+        self.sidebar_brand.setVisible(not collapsed)
+        self.sidebar_profile.setVisible(not collapsed)
+        for section in self.nav_sections.values():
+            section.setVisible(not collapsed)
+        for name, nav_button in self.nav.items():
+            nav_button.setText("" if collapsed else name)
+            nav_button.setProperty("navCollapsed", collapsed)
+            nav_button.style().unpolish(nav_button)
+            nav_button.style().polish(nav_button)
+        self.sidebar_new_consultation.setText("" if collapsed else "Nova consulta")
+        self.sidebar_new_consultation.setProperty("navCollapsed", collapsed)
+        self.sidebar_new_consultation.style().unpolish(self.sidebar_new_consultation)
+        self.sidebar_new_consultation.style().polish(self.sidebar_new_consultation)
+        self.sidebar_scroll.setFixedWidth(82 if collapsed else 218)
+        self._refresh_shell_icons()
 
     def _shortcuts(self):
         self.shortcuts = []
