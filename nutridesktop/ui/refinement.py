@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import Qt, QDate, QLocale, QTimer
+from PySide6.QtCore import Qt, QDate, QLocale, QTimer, QSize, QSignalBlocker
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -45,6 +45,8 @@ from nutridesktop.ui_kit.components import (
     status_tone,
 )
 from nutridesktop.version import APP_VERSION
+from nutridesktop.ui_kit.icons import icon, NAV_ICONS
+from nutridesktop.ui_kit.theme import get_theme
 
 
 class UiRefinementMixin:
@@ -92,8 +94,12 @@ class UiRefinementMixin:
 
         brand = QLabel("NutriDesk")
         brand.setObjectName("brand")
+        self.sidebar_brand = brand
         sv.addWidget(brand)
-        sv.addWidget(button("Nova consulta", self.new_consultation, variant="primary"))
+        self.sidebar_new_consultation = button("Nova consulta", self.new_consultation, variant="primary")
+        self.sidebar_new_consultation.setAccessibleName("Nova consulta")
+        self.sidebar_new_consultation.setToolTip("Nova consulta • Ctrl+N")
+        sv.addWidget(self.sidebar_new_consultation)
         self.nav = {}
         self.nav_sections = {}
         for section, names in NAV_GROUPS.items():
@@ -107,8 +113,8 @@ class UiRefinementMixin:
                     lambda checked=False, page=name: self.show_page(page),
                     variant="ghost",
                 )
-                if name == "Pacientes":
-                    nav_button.setToolTip("Pacientes • Ctrl+P")
+                nav_button.setAccessibleName(name)
+                nav_button.setToolTip("Pacientes • Ctrl+P" if name == "Pacientes" else name)
                 sv.addWidget(nav_button)
                 self.nav[name] = nav_button
 
@@ -122,11 +128,14 @@ class UiRefinementMixin:
         version = QLabel(f"v{APP_VERSION}")
         version.setObjectName("muted")
         profile_layout.addWidget(version)
+        self.sidebar_profile = profile
         sv.addWidget(profile)
         sidebar_scroll = QScrollArea()
         sidebar_scroll.setObjectName("sidebarScroll")
         sidebar_scroll.setWidgetResizable(True)
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sidebar_scroll = sidebar_scroll
+        self.sidebar_collapsed = False
         sidebar_scroll.setFixedWidth(218)
         sidebar_scroll.setWidget(side)
         outer.addWidget(sidebar_scroll)
@@ -141,6 +150,9 @@ class UiRefinementMixin:
         topbar_layout = QHBoxLayout(topbar)
         topbar_layout.setContentsMargins(22, 9, 22, 9)
         topbar_layout.setSpacing(10)
+        self.sidebar_toggle = button("", self.toggle_sidebar, variant="ghost", compact=True)
+        self.sidebar_toggle.setFixedSize(36, 36)
+        topbar_layout.addWidget(self.sidebar_toggle)
         self.topbar_context = QLabel("NutriDesk  /  Dashboard")
         self.topbar_context.setObjectName("topbarContext")
         topbar_layout.addWidget(self.topbar_context)
@@ -166,6 +178,51 @@ class UiRefinementMixin:
         self.stack.currentChanged.connect(lambda _: content_scroll.verticalScrollBar().setValue(0))
         main_layout.addWidget(content_scroll, 1)
         outer.addWidget(main, 1)
+        self._refresh_shell_icons()
+
+    def _refresh_shell_icons(self):
+        if not hasattr(self, "sidebar_toggle"):
+            return
+        manager = getattr(self, "theme_manager", None)
+        theme = get_theme(manager.key if manager is not None else None)
+        for name, nav_button in self.nav.items():
+            color = theme.active_text if nav_button.property("active") else theme.text_secondary
+            nav_button.setIcon(icon(NAV_ICONS.get(name, "circle-help"), color))
+            nav_button.setIconSize(QSize(18, 18))
+        self.sidebar_new_consultation.setIcon(icon("plus", theme.accent_contrast))
+        self.sidebar_new_consultation.setIconSize(QSize(18, 18))
+        label = "Expandir menu" if self.sidebar_collapsed else "Recolher menu"
+        self.sidebar_toggle.setIcon(icon("panel-left-open" if self.sidebar_collapsed else "panel-left-close", theme.text_secondary))
+        self.sidebar_toggle.setIconSize(QSize(20, 20))
+        self.sidebar_toggle.setToolTip(label)
+        self.sidebar_toggle.setAccessibleName(label)
+
+    def _apply_theme(self, key):
+        super()._apply_theme(key)
+        self._refresh_shell_icons()
+
+    def _mark_nav(self, name):
+        super()._mark_nav(name)
+        self._refresh_shell_icons()
+
+    def toggle_sidebar(self):
+        self.sidebar_collapsed = not self.sidebar_collapsed
+        collapsed = self.sidebar_collapsed
+        self.sidebar_brand.setVisible(not collapsed)
+        self.sidebar_profile.setVisible(not collapsed)
+        for section in self.nav_sections.values():
+            section.setVisible(not collapsed)
+        for name, nav_button in self.nav.items():
+            nav_button.setText("" if collapsed else name)
+            nav_button.setProperty("navCollapsed", collapsed)
+            nav_button.style().unpolish(nav_button)
+            nav_button.style().polish(nav_button)
+        self.sidebar_new_consultation.setText("" if collapsed else "Nova consulta")
+        self.sidebar_new_consultation.setProperty("navCollapsed", collapsed)
+        self.sidebar_new_consultation.style().unpolish(self.sidebar_new_consultation)
+        self.sidebar_new_consultation.style().polish(self.sidebar_new_consultation)
+        self.sidebar_scroll.setFixedWidth(82 if collapsed else 218)
+        self._refresh_shell_icons()
 
     def _shortcuts(self):
         self.shortcuts = []
@@ -223,6 +280,12 @@ class UiRefinementMixin:
         QTimer.singleShot(2800, lambda: self.topbar_result.setVisible(False))
 
     def show_page(self, name):
+        # Rebuild the read-only dashboard on entry so consultation and patient counts are current.
+        if name == "Dashboard" and name in self.pages:
+            old_page = self.pages[name]
+            self.stack.removeWidget(old_page)
+            del self.pages[name]
+            old_page.deleteLater()
         result = super().show_page(name)
         if hasattr(self, "topbar_context"):
             self.topbar_context.setText(f"NutriDesk  /  {name}")
@@ -259,8 +322,15 @@ class UiRefinementMixin:
         pending_actions = collect_pending_actions(self.pr.db, today)
         objectives = self.ag.objective_distribution()
 
+        quick = QHBoxLayout()
+        day = muted(QLocale(QLocale.Portuguese, QLocale.Brazil).toString(QDate.currentDate(), "dddd, d MMMM yyyy"))
+        quick.addWidget(day, 1)
+        quick.addWidget(button("Atualizar painel", lambda: self.show_page("Dashboard"), variant="ghost"))
+        quick.addWidget(button("Nova consulta", self.new_consultation, variant="primary"))
+        v.addLayout(quick)
         stats = QGridLayout()
         stats.setHorizontalSpacing(10)
+        stats.setVerticalSpacing(10)
         values = [
             ("Consultas de hoje", len(consults), "Agenda do dia"),
             ("Pacientes ativos", len(patient_rows), "Prontuários cadastrados"),
@@ -291,6 +361,7 @@ class UiRefinementMixin:
                 time_label = QLabel(str(appointment["hora"]))
                 time_label.setFixedWidth(54)
                 patient_label = QLabel(str(appointment["paciente_nome"]))
+                patient_label.setWordWrap(True)
                 layout.addWidget(time_label)
                 layout.addWidget(patient_label, 1)
                 layout.addWidget(StatusBadge(appointment["status"]))
@@ -345,9 +416,12 @@ class UiRefinementMixin:
         if returns:
             for appointment in returns[:6]:
                 display = self._display_date(appointment["data"])
-                returns_card.body.addWidget(
-                    QLabel(f"{display}  •  {appointment['hora']}  •  {appointment['paciente_nome']}")
-                )
+                row = QHBoxLayout()
+                label = QLabel(f"{display}  •  {appointment['hora']}  •  {appointment['paciente_nome']}")
+                label.setWordWrap(True)
+                row.addWidget(label, 1)
+                row.addWidget(StatusBadge(appointment["status"]))
+                returns_card.body.addLayout(row)
         else:
             returns_card.body.addWidget(muted("Nenhum retorno nos próximos 7 dias."))
         operational.addWidget(returns_card, 1, 1)
@@ -589,7 +663,17 @@ class UiRefinementMixin:
         self.ag_calendar.setFixedSize(340, 270)
         self.ag_calendar.setSelectedDate(QDate.currentDate())
         self.ag_calendar.selectionChanged.connect(self._agenda_calendar_changed)
-        split.addWidget(self.ag_calendar, 0, Qt.AlignTop)
+        calendar_panel = QVBoxLayout()
+        calendar_panel.setSpacing(6)
+        calendar_panel.addWidget(self.ag_calendar, 0, Qt.AlignTop)
+        quick = QHBoxLayout()
+        for label, days in (("Hoje", 1), ("7 dias", 7), ("30 dias", 30)):
+            action = button(label, lambda checked=False, n=days: self._agenda_quick_range(n), variant="secondary", compact=True)
+            action.setToolTip(f"Exibir {days} dia(s), a partir de hoje")
+            quick.addWidget(action)
+        calendar_panel.addLayout(quick)
+        calendar_panel.addStretch()
+        split.addLayout(calendar_panel)
 
         right = QVBoxLayout()
         right.setSpacing(10)
@@ -621,6 +705,8 @@ class UiRefinementMixin:
             cell_layout.setSpacing(3)
             label = QLabel(label_text)
             label.setObjectName("fieldLabel")
+            label.setBuddy(control)
+            control.setAccessibleName(f"Agenda: {label_text}")
             cell_layout.addWidget(label)
             cell_layout.addWidget(control)
             filter_layout.addWidget(cell)
@@ -634,6 +720,8 @@ class UiRefinementMixin:
         self.agenda_feedback.setWordWrap(True)
         self.agenda_feedback.setVisible(False)
         right.addWidget(self.agenda_feedback)
+        self.agenda_count = muted("")
+        right.addWidget(self.agenda_count)
 
         self.ag_table = QTableWidget(0, 7)
         self.ag_table.setHorizontalHeaderLabels(["ID", "Data", "Hora", "Paciente", "Tipo", "Status", "Duração"])
@@ -681,6 +769,14 @@ class UiRefinementMixin:
         self.refresh_agenda()
         return w
 
+    def _agenda_quick_range(self, days: int):
+        today = QDate.currentDate()
+        with QSignalBlocker(self.ag_calendar):
+            self.ag_calendar.setSelectedDate(today)
+        self.ag_start.setDate(today)
+        self.ag_end.setDate(today.addDays(max(1, days) - 1))
+        self.refresh_agenda()
+
     def _agenda_calendar_changed(self):
         chosen = self.ag_calendar.selectedDate()
         if isinstance(self.ag_start, QDateEdit):
@@ -713,6 +809,8 @@ class UiRefinementMixin:
         self.ag_table.setVisible(bool(rows))
         self.agenda_feedback.setText(error)
         self.agenda_feedback.setVisible(bool(error))
+        if hasattr(self, "agenda_count"):
+            self.agenda_count.setText(f"{len(rows)} {'consulta' if len(rows) == 1 else 'consultas'} no período" if not error else "")
         if hasattr(self, "agenda_empty"):
             self.agenda_empty.setVisible(not rows and not error)
         for row_index, appointment in enumerate(rows):

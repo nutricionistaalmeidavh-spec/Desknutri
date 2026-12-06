@@ -75,13 +75,13 @@ THEMES = {
         active="#A84770",
         active_text="#FFFFFF",
         hover="#F7E9EF",
-        success="#3F9B68",
+        success="#21663F",
         success_soft="#EAF6EE",
-        warning="#C58A24",
+        warning="#855600",
         warning_soft="#FFF3D9",
-        danger="#B74D5C",
+        danger="#A13547",
         danger_soft="#FBE7EB",
-        info="#4E72AD",
+        info="#3D5F98",
         info_soft="#EAF0F9",
         composition_lean="#9A7895",
         composition_fat="#F3C35B",
@@ -126,7 +126,7 @@ THEMES = {
         surface="#FFFFFF",
         surface_alt="#EDF5F3",
         surface_elevated="#FFFFFF",
-        sidebar_bg="#0F4C48",
+        sidebar_bg="#F4F8F7",
         topbar_bg="#FFFFFF",
         text="#18302E",
         text_secondary="#55706C",
@@ -141,7 +141,7 @@ THEMES = {
         hover="#E6F2EF",
         success="#18794E",
         success_soft="#DCF4E7",
-        warning="#A96400",
+        warning="#855600",
         warning_soft="#FFF0D4",
         danger="#B53B3B",
         danger_soft="#FDE3E1",
@@ -194,9 +194,11 @@ QPushButton[tone="warning"] {{ background: {t.warning_soft}; color: {t.warning};
 QPushButton[tone="danger"] {{ background: {t.danger_soft}; color: {t.danger}; border-color: {t.danger}; }}
 QPushButton[tone="info"] {{ background: {t.info_soft}; color: {t.info}; border-color: {t.info}; }}
 QWidget#sidebar QPushButton {{ color: {t.text_secondary}; text-align: left; padding: 9px 11px; background: transparent; border-color: transparent; }}
+QWidget#sidebar QPushButton[navCollapsed="true"] {{ text-align: center; padding: 9px 5px; }}
 QWidget#sidebar QPushButton:hover {{ color: {t.text}; background: {t.hover}; }}
 QWidget#sidebar QPushButton[active="true"] {{ color: {t.active_text}; background: {t.active}; font-weight: 700; }}
 QWidget#sidebar QPushButton[variant="primary"], QWidget#sidebar QPushButton[primary="true"] {{ background: {t.accent}; color: {t.accent_contrast}; border-color: {t.accent}; font-weight: 700; text-align: center; }}
+QWidget#sidebar QPushButton[variant="primary"][navCollapsed="true"] {{ padding: 9px 5px; }}
 QWidget#sidebar QPushButton[variant="primary"]:hover, QWidget#sidebar QPushButton[primary="true"]:hover {{ background: {t.accent_hover}; color: {t.accent_contrast}; border-color: {t.accent_hover}; }}
 
 /* Inputs e formulários */
@@ -224,7 +226,7 @@ QLabel#agendaFilterFeedback {{ background: {t.danger_soft}; color: {t.danger}; b
 QLabel#metricLabel {{ color: {t.text_secondary}; font-weight: 600; }}
 QLabel#metricValue {{ color: {t.text}; font-size: 24px; font-weight: 800; }}
 QLabel#comparisonValue {{ color: {t.text}; font-size: 15px; font-weight: 800; }}
-QLabel#comparisonDelta {{ color: {t.success}; font-size: 12px; font-weight: 700; }}
+QLabel#comparisonDelta {{ color: {t.text_secondary}; font-size: 12px; font-weight: 700; }}
 QLabel#sectionTitle {{ color: {t.text}; font-size: 15px; font-weight: 750; }}
 
 /* Prontuário */
