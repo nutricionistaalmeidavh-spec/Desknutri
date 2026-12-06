@@ -42,19 +42,19 @@ export function portalClinic(store,patient,request){
  const output=el("div"),status=el("p","Carregando acompanhamento…","muted");
  const run=async fn=>{try{await fn();}catch(e){status.textContent=e.message;}};
  async function refresh(){
-  const data=await request(pid,"entries"),report=followup(data.entries,data.plan),long=longitudinal(store,pid,data.entries);
+  const data=await request(pid,"entries"),report=followup(data.entries,data.plan,data.publications),long=longitudinal(store,pid,data.entries);
   status.textContent=(data.active?"Acesso ativo":"Acesso inativo")+(data.plan?" • Plano publicado: "+data.plan.name:" • Nenhum plano publicado")+(data.truncated?" • Exibindo até 500 registros mais recentes":"");
   const percentage=n=>n==null?"N/D":num(n)+"%";
   const describeTrend=t=>t.delta==null?"Dados insuficientes":num(t.first.weight??t.first.waist??t.first.value)+" → "+num(t.last.weight??t.last.waist??t.last.value)+" (Δ "+num(t.delta)+")";
   const showTrend=(t,k)=>t.delta==null?"Dados insuficientes":num(t.first[k])+" → "+num(t.last[k])+" (Δ "+num(t.delta)+")";
   output.replaceChildren(card("Consumo registrado × plano publicado",muted(report.comparableDays+" dia(s) comparáveis; dados autorrelatados, sem estimar refeições ausentes."),
-   table(["Dia","Cobertura","Itens vinculados","Energia","Proteína","Carboidrato","Lipídios","Água (mL)"],report.days.map(d=>[d.day,d.coverage,d.matched+"/"+d.mealCount,...keys.map(k=>percentage(d.percent[k])),num(d.water)]))),
+   table(["Dia","Versão","Cobertura","Itens vinculados","Energia","Proteína","Carboidrato","Lipídios","Água (mL)"],report.days.map(d=>[d.day,d.version??'—',d.coverage,d.matched+"/"+d.mealCount,...keys.map(k=>percentage(d.percent[k])),num(d.water)]))),
    card("Resumo para a próxima consulta",...report.suggestions.map(s=>el("p",s)),...report.days.flatMap(d=>d.difficulties.map(s=>el("p",d.day+" — "+s))),...report.days.flatMap(d=>d.symptoms.map(s=>el("p",d.day+" — "+s.description+" ("+s.severity+"/10)")))),
    card("Evolução antropométrica",table(["Fonte","Peso (kg)","Cintura (cm)"],[["Avaliações profissionais",showTrend(long.clinicalWeight,"weight"),showTrend(long.clinicalWaist,"waist")],["Autorrelato do paciente",showTrend(long.reportedWeight,"weight"),showTrend(long.reportedWaist,"waist")]])),
    card("Exames longitudinais",muted("Comparação apenas de marcadores com o mesmo nome e unidade; sem diagnóstico automático."),table(["Marcador","Unidade","Resultados","Evolução"],long.labs.map(x=>[x.label,x.unit,x.trend.count,showTrend(x.trend,"value")]))),
    card("Diário compartilhado",table(["Data","Tipo","Registro","Foto"],[...data.entries].reverse().map(e=>{
     const details=e.kind==="meal"?e.meal+": "+e.description+(e.quantity?" — "+e.quantity+" "+e.unit:""):e.kind==="water"?e.ml+" mL":e.kind==="measurement"?[e.weight!=null?e.weight+" kg":"",e.waist!=null?e.waist+" cm":""].filter(Boolean).join(" / "):e.kind==="review"?e.coverage+" — "+e.difficulty:e.description+" ("+e.severity+"/10)";
-    let image=null;if(e.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(e.photo)){image=el("img");image.src=e.photo;image.alt="Foto da refeição";image.width=100;image.loading="lazy";}
+    let image=null;if(e.has_photo){const cell=el("div");const control=button("Ver foto",()=>run(async()=>{const result=await request(pid,"photo",{id:e.id});if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(result.photo))throw Error("Foto inválida.");const img=el("img");img.src=result.photo;img.alt="Foto da refeição";img.width=160;cell.replaceChildren(img);}));cell.append(control);image=cell;}
     return [e.day,e.kind,details,image];
    }))));
  }
@@ -63,7 +63,9 @@ export function portalClinic(store,patient,request){
   const link=el("a","Abrir portal do paciente");link.href="./portal.html";box.append(link);panel.prepend(box);await refresh();
  },"Gerar código");}
  function publish(){edit("Publicar plano no portal",[field("plan","Plano ativo","select",{required:true,options:plans.map(x=>[x.id,vals(x).nome+" • v"+(vals(x).version_no??1)])})],async({plan})=>{
-  await request(pid,"plan",projectPlan(store,pid,plan));await refresh();
+  const projection=projectPlan(store,pid,plan);
+  if(!window.confirm("Compartilhar com o paciente os alimentos, porções e o texto de orientações deste plano?\n\n"+projection.notes))throw Error("Publicação cancelada.");
+  await request(pid,"plan",projection);await refresh();
  },"Publicar");}
  function revoke(){edit("Revogar acesso ao portal",[],async()=>{await request(pid,"revoke");await refresh();},"Revogar");}
  panel.append(heading("Acompanhamento do paciente","Portal e diário compartilhado"),toolbar(button("Liberar / renovar acesso",grant,"primary"),...(plans.length?[button("Publicar plano",publish)]:[]),button("Revogar",revoke),button("Atualizar",()=>run(refresh))),status,output);
