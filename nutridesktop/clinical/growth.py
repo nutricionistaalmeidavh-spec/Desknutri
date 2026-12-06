@@ -66,7 +66,7 @@ def _supports_weight_stature(api):
     except (TypeError,ValueError):
         return False
 
-def assess(sex:str,age_days:int,weight_kg=None,height_cm=None):
+def assess(sex:str,age_days:int,weight_kg=None,height_cm=None, *, measurement_position=None):
     if sex not in {"M","F"}: raise ValueError("Sexo deve ser M ou F")
     if age_days<0 or age_days>int(19*365.25)+10: raise ValueError("WHO 2006/2007 suportado até 19 anos")
     if weight_kg is None and height_cm is None:raise ValueError("Informe peso ou estatura.")
@@ -74,6 +74,12 @@ def assess(sex:str,age_days:int,weight_kg=None,height_cm=None):
         if value is not None and (not isfinite(float(value)) or float(value)<=0):raise ValueError(f"{label} inválido.")
     weight_kg=float(weight_kg) if weight_kg is not None else None
     height_cm=float(height_cm) if height_cm is not None else None
+    if measurement_position not in (None,'standing','recumbent'):raise ValueError("Posição de medição inválida.")
+    # WHO LMS table uses recumbent length through day 730, standing height from day 731.
+    if height_cm is not None:
+        if age_days<=730 and measurement_position=='standing':height_cm+=0.7
+        elif age_days>730 and measurement_position=='recumbent':height_cm-=0.7
+        if height_cm<=0:raise ValueError("Estatura corrigida inválida.")
     api=_api(); out={}
     def calc(alias,value,indicator,**kwargs):
         if value is None:return None
