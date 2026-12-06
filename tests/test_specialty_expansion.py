@@ -35,11 +35,21 @@ def test_growth_rejects_invalid_input_and_separates_bmi_classification():
 @pytest.mark.parametrize("sex,days,weight,height,indicator,expected",[
     ("F",365,8.9,None,"weight_age",0),
     ("F",365,7.0,None,"weight_age",-2),
-    ("M",730,None,87.1,"height_age",0),
-    ("M",730,None,93.2,"height_age",2),
+    ("M",730,None,87.8,"height_age",0),
+    ("M",730,None,93.9,"height_age",2),
+    ("M",731,None,87.1,"height_age",0),
+    ("M",731,None,93.2,"height_age",2),
 ])
 def test_who_published_reference_points(sex,days,weight,height,indicator,expected):
-    # WHO simplified field tables round to 0.1 kg or cm; allow 0.15 z-score.
+    # WHO length-for-age (through 730 days) and standing height-for-age (from 731 days).
+    # https://www.who.int/tools/child-growth-standards/standards/length-height-for-age
+    # Field tables round to 0.1 kg or cm; allow 0.15 z-score.
     result=assess(sex,days,weight,height)[indicator]
     assert result is not None
     assert result.zscore==pytest.approx(expected,abs=.15)
+
+
+def test_growth_position_conversion():
+    expected=assess('M',730,12,87.8)['height_age'].zscore
+    assert assess('M',730,12,87.1,measurement_position='standing')['height_age'].zscore==pytest.approx(expected)
+    with pytest.raises(ValueError):assess('M',730,12,87.8,measurement_position='invalid')
