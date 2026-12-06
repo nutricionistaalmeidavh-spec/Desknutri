@@ -38,7 +38,11 @@ export function withPatientPortal(upstream){
      const stored=JSON.parse(row.payload);
      if(stored.refs?.paciente_id!==p||stored.values?.status!=="Ativo"||Number(stored.values.version_no??1)!==plan.version)return json({error:"plan_not_found"},404);
      const published={...plan,publication_id:random(16),published_at:new Date().toISOString()};
-     const result=await run("UPDATE portal_grants SET plan_json=? WHERE workspace=? AND patient_id=? AND revoked=0 AND expires_at>?",JSON.stringify(published),w,p,now());
+     const stamp=now(),encoded=JSON.stringify(published);
+     const [,result]=await DB.batch([
+      DB.prepare("INSERT INTO portal_publications(workspace,patient_id,publication_id,plan_json) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM portal_grants WHERE workspace=? AND patient_id=? AND revoked=0 AND expires_at>?)").bind(w,p,published.publication_id,encoded,w,p,stamp),
+      DB.prepare("UPDATE portal_grants SET plan_json=? WHERE workspace=? AND patient_id=? AND revoked=0 AND expires_at>?").bind(encoded,w,p,stamp)
+     ]);
      if(!result.meta.changes)return json({error:"grant_required"},409);
      return json({plan:published});
     }
@@ -59,8 +63,10 @@ export function withPatientPortal(upstream){
     const existing=await first("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? AND id=?",w,p,entry.id);
     if(existing){const old=JSON.parse(existing.payload);delete old.nutrients;if(JSON.stringify(old)!==original)return json({error:"conflict"},409);return json({accepted:entry.id});}
     if(entry.item_id){
-     const item=plan?.items.find(i=>i.id===entry.item_id);
-     if(!item||plan.id!==entry.plan_id||plan.publication_id!==entry.publication_id||item.unit!==entry.unit)return json({error:"plan_changed"},409);
+     const saved=await first("SELECT plan_json FROM portal_publications WHERE workspace=? AND patient_id=? AND publication_id=?",w,p,entry.publication_id);
+     const historical=saved?JSON.parse(saved.plan_json):null;
+     const item=historical?.items.find(i=>i.id===entry.item_id);
+     if(!item||historical.id!==entry.plan_id||item.unit!==entry.unit||item.meal!==entry.meal)return json({error:"plan_changed"},409);
      entry.nutrients=Object.fromEntries(Object.entries(item.nutrients).map(([k,v])=>[k,v===null?null:v*entry.quantity/item.quantity]));
     }
     // Bound storage per patient and ensure a revoked grant cannot write after authorization.
