@@ -1,4 +1,4 @@
-import {hex32,hex64,validateEntry,validatePlan} from "../portal-domain.mjs";
+import {hex32,hex64,validateEntry,validatePlan,totals} from "../portal-domain.mjs";
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const random=(n=32)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,"0")).join("");
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -19,7 +19,7 @@ export function withPatientPortal(upstream){
    const all=async(sql,...args)=>(await DB.prepare(sql).bind(...args).all()).results;
    const run=(sql,...args)=>DB.prepare(sql).bind(...args).run();
    const activePatient=(w,p)=>first("SELECT 1 AS ok FROM sync_heads h JOIN sync_operations o ON o.workspace=h.workspace AND o.sequence=h.sequence WHERE h.workspace=? AND h.record_id=? AND h.entity='pacientes' AND h.deleted=0 AND COALESCE(json_extract(o.payload,'$.values.arquivado_em'),'')=''",w,p);
-   const clinic=path.match(/^\/api\/v1\/portal\/clinic\/([a-f0-9]{32})\/(grant|plan|entries|revoke)$/);
+   const clinic=path.match(/^\/api\/v1\/portal\/clinic\/([a-f0-9]{32})\/(grant|plan|entries|revoke|photo)$/);
    if(clinic){
     const auth=await upstream.fetch(new Request(new URL("/api/v1/sync/session",url),{headers:{authorization:"Bearer "+token}}),env,ctx);
     if(!auth.ok)return json({error:"unauthorized"},401);
@@ -46,10 +46,22 @@ export function withPatientPortal(upstream){
      if(!result.meta.changes)return json({error:"grant_required"},409);
      return json({plan:published});
     }
+    if(action==="photo"&&req.method==="POST"){
+     const input=await body(req);
+     if(!hex32.test(input?.id))return json({error:"invalid_id"},400);
+     const row=await first("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? AND id=?",w,p,input.id);
+     const photo=row?JSON.parse(row.payload).photo:null;
+     if(!photo)return json({error:"not_found"},404);
+     return json({photo});
+    }
     if(action==="entries"&&req.method==="GET"){
      const grant=await first("SELECT plan_json,expires_at,revoked FROM portal_grants WHERE workspace=? AND patient_id=?",w,p);
      const rows=await all("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? ORDER BY day DESC,created_at DESC LIMIT 500",w,p);
-     return json({plan:grant?.plan_json?JSON.parse(grant.plan_json):null,active:Boolean(grant&&!grant.revoked&&grant.expires_at>now()),entries:rows.reverse().map(x=>JSON.parse(x.payload)),truncated:rows.length===500});
+     const entries=rows.reverse().map(x=>{const {photo,...rest}=JSON.parse(x.payload);return {...rest,has_photo:Boolean(photo)};});
+     const ids=[...new Set(entries.map(e=>e.publication_id).filter(x=>hex32.test(x)))];
+     const histories=ids.length?await all("SELECT plan_json FROM portal_publications WHERE workspace=? AND patient_id=? AND publication_id IN (SELECT value FROM json_each(?))",w,p,JSON.stringify(ids)):[];
+     const publications=histories.map(x=>{const p=JSON.parse(x.plan_json);return {id:p.id,publication_id:p.publication_id,version:p.version,name:p.name,prescribed:totals(p.items)};});
+     return json({plan:grant?.plan_json?JSON.parse(grant.plan_json):null,publications,active:Boolean(grant&&!grant.revoked&&grant.expires_at>now()),entries,truncated:rows.length===500});
     }
     return json({error:"method"},405);
    }
