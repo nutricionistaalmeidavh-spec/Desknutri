@@ -3,9 +3,9 @@ from datetime import date,datetime
 from pathlib import Path
 from PySide6.QtCore import Qt,QDate,QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QTabWidget,QWidget,QLineEdit,QComboBox,QTextEdit,QPushButton,QTableWidget,QHeaderView,QMessageBox,QFileDialog,QInputDialog,QLabel,QGridLayout,QCheckBox,QDateEdit,QGroupBox,QScrollArea,QFrame,QApplication)
+from PySide6.QtWidgets import (QDialog,QAbstractItemView,QVBoxLayout,QHBoxLayout,QFormLayout,QTabWidget,QWidget,QLineEdit,QComboBox,QTextEdit,QPushButton,QTableWidget,QHeaderView,QMessageBox,QFileDialog,QInputDialog,QLabel,QGridLayout,QCheckBox,QDateEdit,QGroupBox,QScrollArea,QFrame,QApplication)
 from .common import button,item,show_error
-from .design_system import Card,StatCard,EmptyState,section_title,muted
+from .design_system import Card,StatCard,EmptyState,section_title,muted,domain_heading,NutritionMetricCard
 from .view_models import age_on,age_label
 from nutridesktop.core.validation import required_text,email,iso_date,number,ValidationError
 from nutridesktop.data.repositories import PatientRepository,AssessmentRepository,PlanRepository,FoodRepository,TimelineRepository,AnamnesisRepository,PhotoRepository,RecipeRepository,AgendaRepository
@@ -285,24 +285,141 @@ class PatientDialog(QDialog):
         for r,e in enumerate(rows):
             for c,v in enumerate([br_date(e.get('event_date')),e.get('event_type'),e.get('title')]):self.time_table.setItem(r,c,item(v))
     def plan_tab(self):
-        w=QWidget();lay=QVBoxLayout(w);top=QHBoxLayout();self.plan_name=QLineEdit();self.plan_name.setPlaceholderText('Nome do plano');self.plan_name.setAccessibleName('Nome do plano');self.plan_vet=QLineEdit('2000');self.plan_vet.setAccessibleName('Valor energético total em kcal');top.addWidget(self.plan_name,1);top.addWidget(self.plan_vet);top.addWidget(button('Novo plano',self.new_plan,True));lay.addLayout(top)
-        self.plan_table=QTableWidget(0,5);self.plan_table.setMaximumHeight(180);self.plan_table.setHorizontalHeaderLabels(['ID','Nome','Data','Versão','VET']);self.plan_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_table.verticalHeader().setVisible(False);self.plan_table.setColumnHidden(0,True);lay.addWidget(self.plan_table)
-        foodrow=QHBoxLayout();self.food_query=QLineEdit();self.food_query.setPlaceholderText('Buscar alimento para adicionar');self.food_grams=QLineEdit('100');self.food_grams.setAccessibleName('Quantidade de alimento em gramas');self.food_grams.setMaximumWidth(90);self.food_meal=QComboBox();self.food_meal.setEditable(True);self.food_meal.addItems(['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia']);foodrow.addWidget(self.food_query,1);foodrow.addWidget(self.food_grams);foodrow.addWidget(self.food_meal);foodrow.addWidget(button('Selecionar alimento',self.add_food,True));lay.addLayout(foodrow)
-        act=QHBoxLayout();act.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True));act.addWidget(button('Nova versão',self.revise_plan));act.addWidget(button('Adicionar receita',self.add_recipe_to_plan));act.addWidget(button('Salvar substituição',self.save_plan_substitution));act.addStretch();act2=QHBoxLayout();act2.addWidget(button('Metas macro',self.set_macro_targets,variant='ghost'));act2.addWidget(button('Aplicar DRI',self.apply_dri,variant='ghost'));act2.addWidget(button('Distribuir VET',self.set_meal_pct,variant='ghost'));act2.addWidget(button('Marcar plano como enviado',self.mark_plan_sent,variant='ghost'));act2.addStretch();lay.addLayout(act);lay.addLayout(act2)
-        self.plan_total=Card(soft=True);self.plan_total_label=QLabel('Selecione um plano para ver o resumo.');self.plan_total.body.addWidget(self.plan_total_label);lay.addWidget(self.plan_total)
-        self.plan_items=QTableWidget(0,5);self.plan_items.setHorizontalHeaderLabels(['Refeição','Item','Quantidade','kcal','Origem']);self.plan_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);self.plan_items.verticalHeader().setVisible(False);lay.addWidget(self.plan_items);self.plan_table.itemSelectionChanged.connect(self.refresh_plan_summary);self.refresh_plans();return w
+        w=QWidget()
+        lay=QVBoxLayout(w)
+        lay.setSpacing(10)
+        creation=Card()
+        creation.body.addWidget(domain_heading('Planos e versões','clipboard-list'))
+        creation.body.addWidget(muted('Crie um plano ou selecione uma versão existente para editar.'))
+        top=QHBoxLayout()
+        self.plan_name=QLineEdit()
+        self.plan_name.setPlaceholderText('Nome do plano')
+        self.plan_name.setAccessibleName('Nome do plano')
+        self.plan_vet=QLineEdit('2000')
+        self.plan_vet.setAccessibleName('Valor energético total em kcal')
+        self.plan_vet.setToolTip('Meta de energia em kcal por dia')
+        vet_label=QLabel('VET (kcal)')
+        vet_label.setBuddy(self.plan_vet)
+        top.addWidget(self.plan_name,1)
+        top.addWidget(vet_label)
+        top.addWidget(self.plan_vet)
+        top.addWidget(button('Novo plano',self.new_plan,True))
+        creation.body.addLayout(top)
+        self.plan_table=QTableWidget(0,5)
+        self.plan_table.setMaximumHeight(180)
+        self.plan_table.setHorizontalHeaderLabels(['ID','Nome','Data','Versão','VET'])
+        self.plan_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.plan_table.verticalHeader().setVisible(False)
+        self.plan_table.setColumnHidden(0,True)
+        self.plan_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.plan_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.plan_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.plan_table.setAlternatingRowColors(True)
+        self.plan_table.setAccessibleName('Planos alimentares e versões')
+        creation.body.addWidget(self.plan_table)
+        lay.addWidget(creation)
+
+        self.plan_total=Card(level='hero')
+        self.plan_total_label=QLabel('Selecione um plano para ver o resumo.')
+        self.plan_total_label.setWordWrap(True)
+        self.plan_total_label.setAccessibleName('Resumo nutricional do plano selecionado')
+        self.plan_total.body.addWidget(domain_heading('Distribuição nutricional diária','apple'))
+        metrics=QGridLayout()
+        metrics.setSpacing(8)
+        self.nutrition_metrics={}
+        for col,(key,label,unit,tone) in enumerate((('kcal','Energia','kcal','energy'),('proteina','Proteínas','g','protein'),('carboidrato','Carboidratos','g','carbs'),('lipideos','Lipídios','g','fat'))):
+            metric=NutritionMetricCard(label,'—',unit,tone)
+            self.nutrition_metrics[key]=metric
+            metrics.addWidget(metric,0,col)
+        self.plan_total.body.addLayout(metrics)
+        self.plan_total.body.addWidget(self.plan_total_label)
+        lay.addWidget(self.plan_total)
+
+        editor=Card(level='raised')
+        editor.body.addWidget(domain_heading('Alimentos e refeições','apple'))
+        foodrow=QHBoxLayout()
+        self.food_query=QLineEdit()
+        self.food_query.setPlaceholderText('Buscar alimento para adicionar')
+        self.food_query.setAccessibleName('Buscar alimento para adicionar')
+        self.food_grams=QLineEdit('100')
+        self.food_grams.setAccessibleName('Quantidade de alimento em gramas')
+        self.food_grams.setMaximumWidth(90)
+        grams_label=QLabel('g')
+        grams_label.setBuddy(self.food_grams)
+        self.food_meal=QComboBox()
+        self.food_meal.setEditable(True)
+        self.food_meal.setAccessibleName('Refeição')
+        self.food_meal.addItems(['Café da manhã','Lanche da manhã','Almoço','Lanche da tarde','Jantar','Ceia'])
+        foodrow.addWidget(self.food_query,1)
+        foodrow.addWidget(self.food_grams)
+        foodrow.addWidget(grams_label)
+        foodrow.addWidget(self.food_meal)
+        foodrow.addWidget(button('Selecionar alimento',self.add_food,True))
+        editor.body.addLayout(foodrow)
+        self.plan_items=QTableWidget(0,5)
+        self.plan_items.setHorizontalHeaderLabels(['Refeição','Item','Quantidade','kcal','Origem'])
+        self.plan_items.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.plan_items.verticalHeader().setVisible(False)
+        self.plan_items.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.plan_items.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.plan_items.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.plan_items.setAlternatingRowColors(True)
+        self.plan_items.setAccessibleName('Alimentos e receitas do plano selecionado')
+        self.plan_items.setMinimumHeight(200)
+        editor.body.addWidget(self.plan_items,1)
+        row=QHBoxLayout()
+        row.addWidget(button('Adicionar receita',self.add_recipe_to_plan))
+        substitution=button('Salvar substituição',self.save_plan_substitution)
+        substitution.setToolTip('Selecione um alimento do plano para registrar uma alternativa.')
+        row.addWidget(substitution)
+        row.addStretch()
+        editor.body.addLayout(row)
+        lay.addWidget(editor,1)
+
+        actions=Card()
+        actions.body.addWidget(domain_heading('Metas e entrega','clipboard-list'))
+        act=QHBoxLayout()
+        for label,callback,tip in (
+            ('Metas macro',self.set_macro_targets,'Defina metas diárias de proteínas, carboidratos e lipídios.'),
+            ('Aplicar DRI',self.apply_dri,'Aplicar referências de acordo com o ciclo de vida.'),
+            ('Distribuir VET',self.set_meal_pct,'Defina o percentual de energia por refeição.'),
+        ):
+            action=button(label,callback,variant='secondary')
+            action.setToolTip(tip)
+            act.addWidget(action)
+        act.addStretch()
+        actions.body.addLayout(act)
+        delivery=QHBoxLayout()
+        delivery.addWidget(button('Nova versão',self.revise_plan))
+        delivery.addWidget(button('Marcar plano como enviado',self.mark_plan_sent,variant='secondary'))
+        delivery.addStretch()
+        delivery.addWidget(button('Gerar plano em PDF',self.export_plan_pdf,True))
+        actions.body.addLayout(delivery)
+        lay.addWidget(actions)
+        self.plan_table.itemSelectionChanged.connect(self.refresh_plan_summary)
+        self.refresh_plans()
+        return w
     def selected_plan_id(self):
-        r=self.plan_table.currentRow();return int(self.plan_table.item(r,0).text()) if r>=0 else None
+        r=self.plan_table.currentRow()
+        cell=self.plan_table.item(r,0) if r>=0 and self.plan_table.selectedItems() else None
+        return int(cell.text()) if cell and cell.text().isdigit() else None
     def new_plan(self):
         try:self.pl.create(self.pid,required_text(self.plan_name.text(),'Nome do plano'),number(self.plan_vet.text(),'VET',0,10000));self.refresh_plans()
         except Exception as e:show_error(self,'Plano',e)
     def refresh_plans(self):
         self._summary_dirty = True
         if not hasattr(self,'plan_table'):return
-        rows=self.pl.list(self.pid);self.plan_table.setRowCount(len(rows))
-        for r,p in enumerate(rows):
-            for c,v in enumerate([p['id'],p['nome'],br_date(p['data']),p['version_no'],p['vet_meta']]):self.plan_table.setItem(r,c,item(v))
-        if rows:self.plan_table.selectRow(0)
+        rows=self.pl.list(self.pid)
+        self.plan_table.blockSignals(True)
+        try:
+            self.plan_table.clearSelection()
+            self.plan_table.setRowCount(len(rows))
+            for r,p in enumerate(rows):
+                for c,v in enumerate([p['id'],p['nome'],br_date(p['data']),p['version_no'],p['vet_meta']]):self.plan_table.setItem(r,c,item(v))
+            if rows:self.plan_table.selectRow(0)
+        finally:
+            self.plan_table.blockSignals(False)
+        self.refresh_plan_summary()
     def add_food(self):
         pid=self.selected_plan_id()
         if not pid:QMessageBox.information(self,'Plano','Selecione ou crie um plano primeiro.');return
@@ -311,8 +428,17 @@ class PatientDialog(QDialog):
         grams=number(self.food_grams.text(),'Gramas',0.1,5000);meal=self.food_meal.currentText().strip() or 'Refeição';self.pl.add_food(pid,meal,dlg.selected['id'],grams);self.food_query.setText(dlg.selected['descricao']);self.refresh_plan_summary()
     def refresh_plan_summary(self):
         pid=self.selected_plan_id()
-        if not pid:return
-        total,meals=plan_nutrients(pid,self.pl);self.plan_total_label.setText(f"{total.get('kcal',0):.0f} kcal  •  Proteína {total.get('proteina',0):.1f} g  •  Carboidratos {total.get('carboidrato',0):.1f} g  •  Lipídios {total.get('lipideos',0):.1f} g")
+        self.plan_items.clearSelection()
+        if not pid:
+            self.plan_total_label.setText('Selecione um plano para ver o resumo.')
+            for metric in getattr(self,'nutrition_metrics',{}).values():metric.set_value('—')
+            self.plan_items.setRowCount(0)
+            return
+        total,meals=plan_nutrients(pid,self.pl)
+        for key,metric in getattr(self,'nutrition_metrics',{}).items():
+            value=total.get(key,0)
+            metric.set_value(f'{value:.0f}' if key=='kcal' else f'{value:.1f}'.replace('.',','))
+        self.plan_total_label.setText(f"{total.get('kcal',0):.0f} kcal  •  Proteína {total.get('proteina',0):.1f} g  •  Carboidratos {total.get('carboidrato',0):.1f} g  •  Lipídios {total.get('lipideos',0):.1f} g")
         rows=self.pl.items(pid);self.plan_items.setRowCount(len(rows))
         for r,x in enumerate(rows):
             name=x['descricao'] or x['recipe_name'] or 'Item';qty=f"{x['quantidade_g'] or 0:g} g" if x['alimento_id'] else f"{x['quantidade_porcoes'] or 0:g} porção(ões)";kcal=(float(x['kcal'] or 0)*float(x['quantidade_g'] or 0)/100) if x['alimento_id'] else ''
@@ -338,7 +464,7 @@ class PatientDialog(QDialog):
         except Exception as e:show_error(self,'Plano alimentar',e)
     def save_plan_substitution(self):
         plan_id=self.selected_plan_id();row=self.plan_items.currentRow()
-        if not plan_id or row<0:QMessageBox.information(self,'Substituições','Selecione um alimento do plano.');return
+        if not plan_id or row<0 or not self.plan_items.selectedItems():QMessageBox.information(self,'Substituições','Selecione um alimento do plano.');return
         items=self.pl.items(plan_id);base=items[row] if row<len(items) else None
         if not base or not base['alimento_id']:QMessageBox.information(self,'Substituições','Selecione um alimento simples, não uma receita.');return
         dlg=FoodSearchDialog(self.fr,self,'Selecionar substituição')
