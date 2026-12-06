@@ -81,7 +81,7 @@ function maternalEditor(){
 let reference;
 async function growthEditor(store,patient,atomic){
     edit("Crescimento WHO",[
-        dated("data","Data da medida"),numeric("peso","Peso (kg)",null,1,300),numeric("altura_cm","Altura (cm)",null,30,230),
+        dated("data","Data da medida"),numeric("peso","Peso (kg)",null,1,300),numeric("altura_cm","Comprimento deitado até 730 dias; altura em pé a partir de 731 dias (cm)",null,30,230),
     ],async input=>{
         if(!reference){
             const response=await fetch("./who-lms.json");
