@@ -10,7 +10,6 @@ def refresh_cache(db, client, session):
         patients=c.execute("""SELECT p.id,m.record_id FROM pacientes p JOIN nd_sync_rows m
             ON m.entity='pacientes' AND m.local_key=CAST(p.id AS TEXT)
             WHERE m.version>0 AND m.deleted=0 AND p.arquivado_em IS NULL""").fetchall()
-    # Query only patients with an existing portal cache or explicitly published portal.
     # Server responses contain no photos, access codes or credentials.
     # Bound each pass to a batch; rotate using least-recently-refreshed rows.
     with db.connect() as c:
@@ -45,3 +44,35 @@ def cached_followup(db,pid):
              AND m.record_id=pc.remote_patient_id AND m.deleted=0 WHERE pc.paciente_id=?""",(pid,)).fetchone()
         if not row:return None
         return {**json.loads(row[0]),'refreshed_at':row[1]}
+
+def followup_summary(data):
+    """Mirror the web rules for the last synced patient diary; never infer missing intake."""
+    from collections import defaultdict
+    from math import isfinite
+    keys=("kcal","proteina","carboidrato","lipideos")
+    def known(v):return type(v) in (int,float) and isfinite(v) and v>=0
+    def totals(items):
+        return {k:sum(x["nutrients"][k] for x in items) if items and all(known((x.get("nutrients") or {}).get(k)) for x in items) else None for k in keys}
+    versions={x["publication_id"]:x for x in data.get("publications") or [] if x.get("publication_id")}
+    plan=data.get("plan")
+    if plan and plan.get("publication_id"):
+        versions[plan["publication_id"]]={**plan,"prescribed":totals(plan.get("items",[]))}
+    groups=defaultdict(list)
+    for row in data.get("entries") or []:groups[row.get("day","")].append(row)
+    days=[]
+    for day,rows in sorted(groups.items()):
+        meals=[e for e in rows if e.get("kind")=="meal"]
+        reviews=[e for e in rows if e.get("kind")=="review"]
+        review=reviews[-1] if reviews else {}
+        publication=meals[0].get("publication_id") if meals else None
+        version=versions.get(publication)
+        matched=[e for e in meals if e.get("publication_id")==publication and e.get("nutrients")]
+        comparable=bool(version and review.get("coverage")=="complete" and meals and len(matched)==len(meals))
+        consumed=totals(matched);prescribed=(version or {}).get("prescribed",{})
+        percent={k:100*consumed[k]/prescribed[k] if comparable and consumed[k] is not None and known(prescribed.get(k)) and prescribed[k]>0 else None for k in keys}
+        days.append({"day":day,"version":(version or {}).get("version"),"coverage":review.get("coverage","unreported"),
+            "mealCount":len(meals),"matched":len(matched),"comparable":comparable,"percent":percent,
+            "water":sum(e["ml"] for e in rows if e.get("kind")=="water" and known(e.get("ml"))),
+            "difficulties":[e["difficulty"] for e in reviews if e.get("difficulty")],
+            "symptoms":[e for e in rows if e.get("kind")=="symptom"]})
+    return days
