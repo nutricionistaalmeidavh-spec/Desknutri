@@ -26,21 +26,26 @@ function percentile(z) {
     return 100*(z<0?tail:1-tail);
 }
 
-export function growthAssessment(reference,sex,birth,data,peso,altura_cm) {
+export function growthAssessment(reference,sex,birth,data,peso,altura_cm,measurementPosition=null) {
     const idade_dias=(Date.parse(data+"T00:00:00Z")-Date.parse(birth+"T00:00:00Z"))/86400000;
     if (!reference[sex]||!Number.isInteger(idade_dias)||idade_dias<0||idade_dias>6949) {
         throw Error("Confira o nascimento, o sexo e a idade na data da medida. A referência atende até 19 anos.");
     }
     if(!(peso>=1&&peso<=300&&altura_cm>=30&&altura_cm<=230))throw Error("Confira o peso e a estatura.");
+    if (![null,"standing","recumbent"].includes(measurementPosition))throw Error("Posição inválida.");
+    if(idade_dias<=730&&measurementPosition==="standing")altura_cm+=.7;
+    if(idade_dias>730&&measurementPosition==="recumbent")altura_cm-=.7;
     const imc=peso/(altura_cm/100)**2, result={};
     for(const [key,value] of Object.entries({waz:peso,haz:altura_cm,bmiz:imc})){
+        if(key==="waz"&&idade_dias>Math.floor(10*365.25))continue;
         const lms=parameters(reference[sex][key],idade_dias);
         if(!lms){
             if(key==="waz")continue;
             throw Error("A referência do desktop não cobre essa idade em dias.");
         }
         const [l,m,s]=lms, z=l===0?(value/m-1)/s:((value/m)**l-1)/(l*s);
-        const classification=thresholds[key].find(([upper])=>upper<=-2?z<upper:z<=upper)[1];
+        const bands=key==="bmiz"&&idade_dias<=Math.floor(5*365.25)?[[-3,"Magreza acentuada"],[-2,"Magreza"],[1,"Eutrofia"],[2,"Risco de sobrepeso"],[3,"Sobrepeso"],[Infinity,"Obesidade"]]:thresholds[key];
+        const classification=bands.find(([upper])=>upper<=-2?z<upper:z<=upper)[1];
         result[key]={z,percentile:percentile(z),classification};
     }
     return {values:{data,idade_dias,peso,altura_cm,imc,waz:result.waz?.z??null,haz:result.haz.z,
