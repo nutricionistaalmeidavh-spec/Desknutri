@@ -1,3 +1,4 @@
+import {portalClinic} from "./portal-clinic.mjs";
 import {importPage} from "./import-center.mjs";
 import {specialtiesCard} from "./specialties.mjs";
 import {operation, scheduleSeries, assessmentBatch, planBatch, recurrenceOptions} from "./flows.mjs";
@@ -23,7 +24,7 @@ const email = value => field("email","E-mail","email",{value:value ?? ""});
 const asTime = record => [vals(record).data, vals(record).hora].join(" ");
 const related = (store, entity, key, id) => store.list(entity).filter(record => refs(record)[key] === id);
 
-export function workspace({store, commit, upload, download, openPatient, notify, atomicAction, atomicEnabled}) {
+export function workspace({store, commit, upload, download, openPatient, notify, atomicAction, atomicEnabled, portalRequest}) {
     const patients = (archived = false) => ordered(store.list("pacientes").filter(record => Boolean(vals(record).arquivado_em) === archived), "nome");
     const patientName = record => vals(store.get(refs(record).paciente_id)).nome || "Paciente indisponível";
     const patientOptions = () => patients().map(record => [record.id, vals(record).nome]);
@@ -411,7 +412,7 @@ export function workspace({store, commit, upload, download, openPatient, notify,
         const patient = store.patient(id);
         if (!patient) return [heading("Prontuário"),muted("Prontuário indisponível.")];
         const values = vals(patient);
-        const tabs = ["Resumo","Consulta","Avaliações","Plano alimentar","Evolução","Arquivos"];
+        const tabs = ["Resumo","Consulta","Avaliações","Plano alimentar","Evolução","Arquivos","Acompanhamento"];
         const readings = store.related("avaliacoes",id).sort(byDate);
         const appointments = store.related("consultas",id);
         const history = store.related("timeline_events",id).sort(byDate);
@@ -453,6 +454,7 @@ export function workspace({store, commit, upload, download, openPatient, notify,
             card("Evolução do IMC",chart(readings,"imc","")),
             card("Circunferência da cintura",chart(readings,"cintura","cm")),
             card("Gordura corporal",chart(readings,"pg_final","%"))));
+        if (active==="Acompanhamento") wrapper.append(portalClinic(store,patient,portalRequest));
         if (active==="Arquivos") {
             const docs = store.related("documentos_paciente",id), photos = store.related("fotos_paciente",id);
             const fileRow = row=>[date(vals(row).data),vals(row).tipo||"Foto",vals(row).nome_arquivo||vals(row).observacao||"Foto",
