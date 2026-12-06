@@ -1,3 +1,4 @@
+import {statusTone, quickRange} from "./visual.mjs";
 import {importPage} from "./import-center.mjs";
 import {specialtiesCard} from "./specialties.mjs";
 import {operation, scheduleSeries, assessmentBatch, planBatch, recurrenceOptions} from "./flows.mjs";
@@ -90,11 +91,14 @@ export function workspace({store, commit, upload, download, openPatient, notify,
         });
     }
 
+    function appointmentBadge(value) {
+        const badge=el("span",value,"badge");badge.dataset.tone=statusTone(value);return badge;
+    }
     function appointmentTable(records, includePatient = true) {
         return table(["Data","Hora",...(includePatient?["Paciente"]:[]),"Tipo","Status","Duração",""], [...records]
             .sort((a,b)=>asTime(a).localeCompare(asTime(b)))
             .map(row=>[date(vals(row).data),vals(row).hora,...(includePatient?[patientName(row)]:[]),vals(row).tipo,
-                el("span",vals(row).status,"badge"),vals(row).duracao_min,button("Editar",()=>appointmentEditor(row,refs(row).paciente_id))]));
+                appointmentBadge(vals(row).status),vals(row).duracao_min,button("Editar",()=>appointmentEditor(row,refs(row).paciente_id))]));
     }
 
     function patientPage() {
@@ -118,15 +122,19 @@ export function workspace({store, commit, upload, download, openPatient, notify,
         const end = field("end","Até","date",{value:day(endDate)});
         const filter = field("status","Status","select",{options:[["","Todos"],...statuses]});
         const output = layout("results");
+        const count=muted("");count.setAttribute("role","status");
         const apply = () => {
             const [min,max,status] = [start,end,filter].map(control=>control.lastChild.value);
-            output.replaceChildren(min && max && min>max ? muted("Informe um período válido.") : appointmentTable(store.list("consultas")
-                .filter(row=>(!min||vals(row).data>=min)&&(!max||vals(row).data<=max)&&(!status||vals(row).status===status))));
+            if(min && max && min>max){count.textContent="";output.replaceChildren(el("p","Informe um período válido.","error"));return;}
+            const rows=store.list("consultas").filter(row=>(!min||vals(row).data>=min)&&(!max||vals(row).data<=max)&&(!status||vals(row).status===status));
+            count.textContent=rows.length+" "+(rows.length===1?"consulta":"consultas")+" no período";
+            output.replaceChildren(appointmentTable(rows));
         };
+        const quick=toolbar(...[["Hoje",1],["7 dias",7],["30 dias",30]].map(([label,days])=>button(label,()=>{const [min,max]=quickRange(days);start.lastChild.value=min;end.lastChild.value=max;apply();})));
         for (const control of [start,end,filter]) control.lastChild.addEventListener("change",apply);
         apply();
         return [heading("Agenda","Consultas e retornos"),toolbar(start,end,filter,button("Agendar",()=>appointmentEditor(),"primary"),
-            ...(atomicEnabled()?[button("Consulta guiada",()=>guided())]:[])),output];
+            ...(atomicEnabled()?[button("Consulta guiada",()=>guided())]:[])),quick,count,output];
     }
 
     function evaluationEditor(patient, current=null) {
@@ -477,7 +485,7 @@ export function workspace({store, commit, upload, download, openPatient, notify,
         const returns=appointments.filter(row=>vals(row).data>today&&vals(row).data<=day(next)&&vals(row).tipo==="Retorno"&&vals(row).status==="Agendada");
         const pending=store.list("manual_pending_actions").filter(row=>!vals(row).resolved_at);
         const recent=[...active].sort((a,b)=>String(vals(b).atualizado_em||vals(b).criado_em||"").localeCompare(String(vals(a).atualizado_em||vals(a).criado_em||""))).slice(0,6);
-        return [layout("page-heading",heading("Dashboard","Agenda, pendências e retornos"),button("Nova consulta",()=>appointmentEditor(),"primary")),
+        return [layout("page-heading",heading("Dashboard","Agenda, pendências e retornos • "+new Intl.DateTimeFormat("pt-BR",{dateStyle:"full"}).format(new Date())),button("Nova consulta",()=>appointmentEditor(),"primary")),
             grid(metric("Consultas de hoje",current.length),metric("Pacientes ativos",active.length),metric("Retornos próximos",returns.length),metric("Pendências registradas",pending.length)),
             grid(card("Agenda de hoje",appointmentTable(current)),card("Pacientes recentes",...(recent.length?recent.map(row=>
                 layout("list-item",el("strong",vals(row).nome),button("Abrir prontuário",()=>openPatient(row.id)))):[muted("Nenhum paciente ativo.")]))),

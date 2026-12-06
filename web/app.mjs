@@ -1,3 +1,4 @@
+import {glyph, NAV_ICONS} from "./visual.mjs";
 import {createSyncClient} from "./sync-client.mjs";
 import {createRecordView} from "./record-view.mjs";
 import {deriveCredential, randomId} from "./credentials.mjs";
@@ -5,13 +6,17 @@ import {workspace} from "./workspace.mjs";
 import {el, button, layout, toolbar, muted, card, heading, field, vals, date} from "./ui.mjs";
 
 const client=createSyncClient(),store=createRecordView(client),root=document.getElementById("app");
-const navItems=[["Dashboard","▤"],["Pacientes","♙"],["Agenda","▦"],["Biblioteca","▥"],
-    ["Atualizações","↻"],["Exportações","⇩"],["Suporte","?"],["Configurações","⚙"]];
+const navItems=Object.entries(NAV_ICONS);
 const themes=[["premium-rose-healthcare","Clínico rosé"],["professional-data-clinic","Profissional escuro"],
     ["premium-soft-healthcare","Clínico verde (legado)"]];
 let page="Dashboard", patientId=null, activeTab="Resumo", libraryTab="Alimentos";
 let status="", timer, syncing, pendingWrite=null, pendingBatch=null, atomicReady=false, menuOpen=false, installPrompt, noticeTimer;
-let sendingBatch=false;
+let sendingBatch=false, sidebarCollapsed=false;
+function savePreference(key,value){try{localStorage.setItem(key,String(value));}catch{}}
+function readPreference(key){try{return localStorage.getItem(key)==="true";}catch{return false;}}
+function setReducedMotion(value){document.body.dataset.reduceMotion=String(value);savePreference("nutridesk_reduce_motion",value);}
+sidebarCollapsed=readPreference("nutridesk_sidebar_collapsed");
+setReducedMotion(readPreference("nutridesk_reduce_motion"));
 
 const notify=message=>{
     const notice=document.getElementById("notice");
@@ -196,7 +201,9 @@ function setTheme(value) {
 function settingsPage() {
     const select=field("theme","Tema","select",{options:themes,value:document.body.dataset.theme});
     select.lastChild.addEventListener("change",()=>setTheme(select.lastChild.value));
-    return [heading("Configurações"),card("Aparência",select),
+    const motion=field("motion","Reduzir animações","checkbox",{checked:document.body.dataset.reduceMotion==="true"});
+    motion.lastChild.addEventListener("change",()=>setReducedMotion(motion.lastChild.checked));
+    return [heading("Configurações"),card("Aparência",select,motion),
         card("Sincronização web",muted("Para vincular o histórico e liberar gravações, entre com esta conta em Configurações → Dados e portabilidade no NutriDesk desktop."),
             button("Atualizar dados",()=>refreshUI(true))),
         card("Instalar NutriDesk",muted("No celular, use a opção de adicionar à tela inicial do navegador."),
@@ -276,21 +283,29 @@ function login(register=false) {
 
 function render() {
     if (!client.session()) {root.replaceChildren(login());return;}
-    const shell=layout("shell"),side=el("aside","",menuOpen?"sidebar sidebar-open":"sidebar");
+    const shell=layout("shell"+(sidebarCollapsed?" collapsed":"")),side=el("aside","",menuOpen?"sidebar sidebar-open":"sidebar");
+    side.id="main-sidebar";
     const navigation=el("nav");navigation.setAttribute("aria-label","Navegação principal");
     side.append(el("div","NutriDesk","brand"));
     for(const [item,icon] of navItems){
-        const control=button(item,()=>navigate(item),"nav"+(page===item?" active":""));
-        const glyph=el("span",icon,"nav-icon");glyph.setAttribute("aria-hidden","true");control.prepend(glyph);
+        const control=button("",()=>navigate(item),"nav"+(page===item?" active":""));
+        control.append(glyph(icon),el("span",item,"nav-label"));
+        control.setAttribute("aria-label",item);control.title=item;
         if (page===item) control.setAttribute("aria-current","page");
         navigation.append(control);
     }
     side.append(navigation);
     const main=el("main","","main"),top=layout("topbar"),content=layout("content");
-    const menu=button(menuOpen?"Fechar menu":"Menu",()=>{menuOpen=!menuOpen;render();},"mobile-menu");
-    menu.setAttribute("aria-expanded",String(menuOpen));
+    const menu=button("",()=>{menuOpen=!menuOpen;render();if(menuOpen)document.querySelector(".sidebar .nav")?.focus();else document.querySelector(".mobile-menu")?.focus();},"mobile-menu");
+    menu.append(glyph(menuOpen?"panel-left-close":"panel-left-open"),el("span",menuOpen?"Fechar":"Menu"));
+    menu.setAttribute("aria-label",menuOpen?"Fechar menu":"Abrir menu");
+    menu.setAttribute("aria-expanded",String(menuOpen));menu.setAttribute("aria-controls","main-sidebar");
+    const desktopMenu=button("",()=>{sidebarCollapsed=!sidebarCollapsed;savePreference("nutridesk_sidebar_collapsed",sidebarCollapsed);render();document.querySelector(".desktop-menu")?.focus();},"desktop-menu sidebar-toggle");
+    desktopMenu.append(glyph(sidebarCollapsed?"panel-left-open":"panel-left-close"));
+    desktopMenu.setAttribute("aria-label",sidebarCollapsed?"Expandir menu":"Recolher menu");desktopMenu.title=desktopMenu.getAttribute("aria-label");
+    desktopMenu.setAttribute("aria-expanded",String(!sidebarCollapsed));desktopMenu.setAttribute("aria-controls","main-sidebar");
     const context=layout("route",el("strong",patientId?"Prontuário":page),el("span",status,"sync-state"));
-    top.append(menu,context,toolbar(
+    top.append(menu,desktopMenu,context,toolbar(
         ...(pendingBatch?[button("Confirmar gravação",()=>sendBatch(pendingBatch).catch(error=>notify(error.message)))]:[]),
         button("Atualizar",()=>refreshUI(true)),button("Sair",logout)));
     if(page==="Dashboard")content.append(...api.dashboardPage());
@@ -308,6 +323,7 @@ function render() {
 }
 
 try {setTheme(localStorage.getItem("nutridesk_theme"));} catch {}
+window.addEventListener("keydown",event=>{if(event.key==="Escape"&&menuOpen&&!document.querySelector("dialog[open]")){menuOpen=false;render();document.querySelector(".mobile-menu")?.focus();}});
 window.addEventListener("online",()=>refreshUI());
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;if(page==="Configurações")render();});
 window.addEventListener("pagehide",()=>{clear();root.replaceChildren();});
