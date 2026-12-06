@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt,QDate,QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog,QAbstractItemView,QVBoxLayout,QHBoxLayout,QFormLayout,QTabWidget,QWidget,QLineEdit,QComboBox,QTextEdit,QPushButton,QTableWidget,QHeaderView,QMessageBox,QFileDialog,QInputDialog,QLabel,QGridLayout,QCheckBox,QDateEdit,QGroupBox,QScrollArea,QFrame,QApplication)
 from .common import button,item,show_error
-from .design_system import Card,StatCard,EmptyState,section_title,muted
+from .design_system import Card,StatCard,EmptyState,section_title,muted,domain_heading,NutritionMetricCard
 from .view_models import age_on,age_label
 from nutridesktop.core.validation import required_text,email,iso_date,number,ValidationError
 from nutridesktop.data.repositories import PatientRepository,AssessmentRepository,PlanRepository,FoodRepository,TimelineRepository,AnamnesisRepository,PhotoRepository,RecipeRepository,AgendaRepository
@@ -289,7 +289,7 @@ class PatientDialog(QDialog):
         lay=QVBoxLayout(w)
         lay.setSpacing(10)
         creation=Card()
-        creation.body.addWidget(section_title('Planos e versões'))
+        creation.body.addWidget(domain_heading('Planos e versões','clipboard-list'))
         creation.body.addWidget(muted('Crie um plano ou selecione uma versão existente para editar.'))
         top=QHBoxLayout()
         self.plan_name=QLineEdit()
@@ -319,16 +319,24 @@ class PatientDialog(QDialog):
         creation.body.addWidget(self.plan_table)
         lay.addWidget(creation)
 
-        self.plan_total=Card(soft=True)
+        self.plan_total=Card(level='hero')
         self.plan_total_label=QLabel('Selecione um plano para ver o resumo.')
         self.plan_total_label.setWordWrap(True)
         self.plan_total_label.setAccessibleName('Resumo nutricional do plano selecionado')
-        self.plan_total.body.addWidget(section_title('Resumo nutricional'))
+        self.plan_total.body.addWidget(domain_heading('Distribuição nutricional diária','apple'))
+        metrics=QGridLayout()
+        metrics.setSpacing(8)
+        self.nutrition_metrics={}
+        for col,(key,label,unit,tone) in enumerate((('kcal','Energia','kcal','energy'),('proteina','Proteínas','g','protein'),('carboidrato','Carboidratos','g','carbs'),('lipideos','Lipídios','g','fat'))):
+            metric=NutritionMetricCard(label,'—',unit,tone)
+            self.nutrition_metrics[key]=metric
+            metrics.addWidget(metric,0,col)
+        self.plan_total.body.addLayout(metrics)
         self.plan_total.body.addWidget(self.plan_total_label)
         lay.addWidget(self.plan_total)
 
-        editor=Card()
-        editor.body.addWidget(section_title('Alimentos e refeições'))
+        editor=Card(level='raised')
+        editor.body.addWidget(domain_heading('Alimentos e refeições','apple'))
         foodrow=QHBoxLayout()
         self.food_query=QLineEdit()
         self.food_query.setPlaceholderText('Buscar alimento para adicionar')
@@ -369,7 +377,7 @@ class PatientDialog(QDialog):
         lay.addWidget(editor,1)
 
         actions=Card()
-        actions.body.addWidget(section_title('Metas e entrega'))
+        actions.body.addWidget(domain_heading('Metas e entrega','clipboard-list'))
         act=QHBoxLayout()
         for label,callback,tip in (
             ('Metas macro',self.set_macro_targets,'Defina metas diárias de proteínas, carboidratos e lipídios.'),
@@ -423,9 +431,14 @@ class PatientDialog(QDialog):
         self.plan_items.clearSelection()
         if not pid:
             self.plan_total_label.setText('Selecione um plano para ver o resumo.')
+            for metric in getattr(self,'nutrition_metrics',{}).values():metric.set_value('—')
             self.plan_items.setRowCount(0)
             return
-        total,meals=plan_nutrients(pid,self.pl);self.plan_total_label.setText(f"{total.get('kcal',0):.0f} kcal  •  Proteína {total.get('proteina',0):.1f} g  •  Carboidratos {total.get('carboidrato',0):.1f} g  •  Lipídios {total.get('lipideos',0):.1f} g")
+        total,meals=plan_nutrients(pid,self.pl)
+        for key,metric in getattr(self,'nutrition_metrics',{}).items():
+            value=total.get(key,0)
+            metric.set_value(f'{value:.0f}' if key=='kcal' else f'{value:.1f}'.replace('.',','))
+        self.plan_total_label.setText(f"{total.get('kcal',0):.0f} kcal  •  Proteína {total.get('proteina',0):.1f} g  •  Carboidratos {total.get('carboidrato',0):.1f} g  •  Lipídios {total.get('lipideos',0):.1f} g")
         rows=self.pl.items(pid);self.plan_items.setRowCount(len(rows))
         for r,x in enumerate(rows):
             name=x['descricao'] or x['recipe_name'] or 'Item';qty=f"{x['quantidade_g'] or 0:g} g" if x['alimento_id'] else f"{x['quantidade_porcoes'] or 0:g} porção(ões)";kcal=(float(x['kcal'] or 0)*float(x['quantidade_g'] or 0)/100) if x['alimento_id'] else ''
