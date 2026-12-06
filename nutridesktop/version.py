@@ -3,7 +3,7 @@ from dataclasses import dataclass,asdict
 
 # Release build for 6.5.6 (CHANGELOG.md synchronized).
 APP_VERSION = "6.5.6"
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 CLINICAL_CONTENT_VERSION = "2026.08"
 WHO_ENGINE_VERSION = "pygrowthstandards-0.1.3"
 RELEASE_CHANNEL = "stable"
