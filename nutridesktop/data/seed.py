@@ -11,7 +11,10 @@ def _num(v):
     if v is None:return None
     v=str(v).strip()
     if v in ('','NA','Tr','*'):return None
-    try:return float(v.replace(',','.'))
+    try:
+        from math import isfinite
+        number=float(v.replace(',','.'))
+        return number if isfinite(number) and number>=0 else None
     except ValueError:return None
 
 def seed_taco(database:Database=db):
