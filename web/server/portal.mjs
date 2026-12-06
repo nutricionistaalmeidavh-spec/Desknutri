@@ -70,6 +70,10 @@ export function withPatientPortal(upstream){
    if(!grant||!await activePatient(grant.workspace,grant.patient_id))return json({error:"unauthorized"},401);
    const w=grant.workspace,p=grant.patient_id,plan=grant.plan_json?JSON.parse(grant.plan_json):null;
    if(path==="/api/v1/portal/patient/plan"&&req.method==="GET")return json({plan,expires_at:grant.expires_at});
+   if(path==="/api/v1/portal/patient/entries"&&req.method==="GET"){
+    const rows=await all("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? ORDER BY day DESC,created_at DESC,id DESC LIMIT 500",w,p);
+    return json({entries:rows.reverse().map(x=>{const {photo,nutrients,...entry}=JSON.parse(x.payload);return entry;}),truncated:rows.length===500});
+   }
    if(path==="/api/v1/portal/patient/entry"&&req.method==="POST"){
     const entry=validateEntry(await body(req));const original=JSON.stringify(entry);
     const existing=await first("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? AND id=?",w,p,entry.id);
@@ -83,7 +87,11 @@ export function withPatientPortal(upstream){
     }
     // Bound storage per patient and ensure a revoked grant cannot write after authorization.
     const result=await run("INSERT OR IGNORE INTO portal_entries(workspace,patient_id,id,day,payload,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM portal_grants WHERE workspace=? AND patient_id=? AND token_hash=? AND revoked=0 AND expires_at>?) AND (SELECT COUNT(*) FROM portal_entries WHERE workspace=? AND patient_id=?)<10000",w,p,entry.id,entry.day,JSON.stringify(entry),now(),w,p,hash,now(),w,p);
-    if(!result.meta.changes)return json({error:"quota_or_conflict"},409);
+    if(!result.meta.changes){
+     const saved=await first("SELECT payload FROM portal_entries WHERE workspace=? AND patient_id=? AND id=?",w,p,entry.id);
+     if(saved){const old=JSON.parse(saved.payload);delete old.nutrients;if(JSON.stringify(old)===original)return json({accepted:entry.id});}
+     return json({error:"quota_or_conflict"},409);
+    }
     return json({accepted:entry.id});
    }
    return json({error:"not_found"},404);
