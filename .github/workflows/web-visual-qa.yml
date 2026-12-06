@@ -26,6 +26,21 @@ jobs:
       - name: Syntax validation
         run: |
           for file in web/dist/*.mjs web/dist/sw.js; do node --check "$file"; done
+      - name: Install Chromium for QA only
+        run: |
+          npm --prefix web install --no-save --package-lock=false playwright@1.51.1
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Responsive browser screenshots and smoke checks
+        run: node web/visual-qa.mjs
+      - name: Upload visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nutridesk-web-screenshots
+          path: web/visual-output/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload build evidence
         uses: actions/upload-artifact@v4
         with:
