@@ -5,7 +5,7 @@ import json
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from nutridesktop.services.plans import plan_nutrients, target_status, meal_distribution_status
+from nutridesktop.services.plans import plan_nutrient_details, display_nutrient, plan_nutrients, target_status, meal_distribution_status
 from nutridesktop.data.repositories import (
     PatientRepository,
     AssessmentRepository,
@@ -143,14 +143,14 @@ def generate_complete_report(pid, destination, sections=None, database=None):
 
     if "plan" in sections and plans:
         p = next((x for x in plans if x["status"] == "Ativo"), plans[0])
-        totals, meals = plan_nutrients(p["id"], pl)
-        meal_lines = [f"{meal}: {vals.get('kcal', 0):.0f} kcal" for meal, vals in meals.items()]
+        totals, meals = plan_nutrient_details(p["id"], pl)
+        meal_lines = [f"{meal}: {display_nutrient(vals.get('kcal'), 0)} kcal" for meal, vals in meals.items()]
         _txt(
             pdf,
             f"Plano alimentar v{p['version_no'] or 1}",
-            f"{p['nome']} | Meta: {p['vet_meta']} kcal | Calculado: {totals.get('kcal', 0):.0f} kcal\n"
-            f"Proteína {totals.get('proteina', 0):.1f} g | Carboidrato {totals.get('carboidrato', 0):.1f} g | "
-            f"Lipídios {totals.get('lipideos', 0):.1f} g\n" + "\n".join(meal_lines),
+            f"{p['nome']} | Meta: {p['vet_meta']} kcal | Calculado: {display_nutrient(totals.get('kcal'), 0)} kcal\n"
+            f"Proteína {display_nutrient(totals.get('proteina'), 1)} g | Carboidrato {display_nutrient(totals.get('carboidrato'), 1)} g | "
+            f"Lipídios {display_nutrient(totals.get('lipideos'), 1)} g\n" + "\n".join(meal_lines),
         )
         statuses = target_status(p["id"], pl)
         if statuses:
@@ -158,7 +158,7 @@ def generate_complete_report(pid, destination, sections=None, database=None):
                 pdf,
                 "Metas nutricionais",
                 "\n".join(
-                    f"{s['nutrient']}: {s['actual']:.1f}/{s['target']} {s['unit']} ({s['status']})"
+                    f"{s['nutrient']}: {s['actual']:.1f}{' (parcial)' if not s.get('complete', True) else ''}/{s['target']} {s['unit']} ({s['status']})"
                     for s in statuses
                 ),
             )
