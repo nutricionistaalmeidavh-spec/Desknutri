@@ -221,7 +221,7 @@ class MainWindow(QMainWindow):
     def import_center_page(self):
         w=QWidget();v=QVBoxLayout(w);v.addWidget(section_title('Central de importação'));v.addWidget(muted('Importe pacientes, avaliações e exames por CSV/XLSX. O NutriDesk sempre mostra uma prévia antes de gravar.'));v.addWidget(button('Abrir Central de importação',lambda:ImportDialog(self.pr.db,self).exec(),True));v.addStretch();return w
     def foods(self):
-        w,v=self.page('Alimentos','Base TACO + importações CSV sem apagar a base original.');row=QHBoxLayout();self.food_search=QLineEdit();self.food_search.setPlaceholderText('Buscar alimento');self.food_search.textChanged.connect(self.refresh_foods);row.addWidget(self.food_search);row.addWidget(button('Importar CSV',self.import_food_csv));v.addLayout(row);self.food_table=QTableWidget(0,7);self.food_table.setHorizontalHeaderLabels(['ID','Descrição','kcal','Proteína','Carboidrato','Lipídios','Origem']);self.food_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);v.addWidget(self.food_table);self.refresh_foods();return w
+        w,v=self.page('Alimentos','Base TACO + importações CSV sem apagar a base original.');row=QHBoxLayout();self.food_search=QLineEdit();self.food_search.setPlaceholderText('Buscar alimento');self.food_search.textChanged.connect(self.refresh_foods);row.addWidget(self.food_search);row.addWidget(button('Importar CSV',self.import_food_csv));row.addWidget(button('Importar base nutricional',self.import_nutrition_source));v.addLayout(row);self.food_table=QTableWidget(0,7);self.food_table.setHorizontalHeaderLabels(['ID','Descrição','kcal','Proteína','Carboidrato','Lipídios','Origem']);self.food_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch);v.addWidget(self.food_table);self.refresh_foods();return w
     def refresh_foods(self):
         if not hasattr(self,'food_table'):return
         rows=self.fr.search(self.food_search.text() if hasattr(self,'food_search') else '',100);self.food_table.setRowCount(len(rows))
@@ -232,6 +232,33 @@ class MainWindow(QMainWindow):
         if path:
             try:res=self.fr.import_csv(path);QMessageBox.information(self,'Importação',f"{res['valid']} linhas importadas; {res['invalid']} inválidas.");self.refresh_foods()
             except Exception as e:show_error(self,'Importação',e)
+    def import_nutrition_source(self):
+        import json
+        from nutridesktop.services.food_sources import import_records, usda_record, off_record
+        source, ok = QInputDialog.getItem(self, 'Base nutricional', 'Fonte do arquivo local', ['USDA', 'Open Food Facts'], 0, False)
+        if not ok:return
+        edition, ok = QInputDialog.getText(self, 'Rastreabilidade', 'Edição/data do arquivo de origem:')
+        if not ok or not edition.strip():return
+        path, _ = QFileDialog.getOpenFileName(self, 'Selecionar arquivo JSON local', '', 'JSON (*.json)')
+        if not path:return
+        try:
+            with open(path, encoding='utf-8-sig') as file:
+                data = json.load(file)
+            if source == 'USDA':
+                if isinstance(data, dict):
+                    groups = [data[k] for k in ('FoundationFoods','SRLegacyFoods','SurveyFoods','BrandedFoods') if k in data]
+                    if len(groups) != 1:raise ValueError('Selecione um único conjunto USDA JSON.')
+                    data = groups[0]
+                adapter = usda_record
+            else:
+                if isinstance(data, dict):data = data.get('products')
+                adapter = off_record
+            if not isinstance(data, list) or not data:raise ValueError('Arquivo sem lista de alimentos.')
+            if QMessageBox.question(self, 'Importar base', f'{len(data)} registros de {source}, edição {edition}. Importar sem substituir registros existentes?') != QMessageBox.Yes:return
+            result = import_records(self.fr.db, source, edition, (adapter(row) for row in data))
+            QMessageBox.information(self, 'Base nutricional', f"{result['inserted']} novos; {result['skipped']} já presentes.")
+            self.refresh_foods()
+        except Exception as exc:show_error(self, 'Base nutricional', exc)
     def growth(self):
         w,v=self.page('Crescimento WHO','WHO Child Growth Standards 2006 + Growth Reference 2007; z-score e percentil.');pats=self.pr.list();self.g_patient=QComboBox();self.g_patient.addItems([f"{p['id']} - {p['nome']}" for p in pats]);self.g_date=QLineEdit(date.today().isoformat());self.g_weight=QLineEdit();self.g_height=QLineEdit();f=QFormLayout();f.addRow('Paciente',self.g_patient);f.addRow('Data da medida',self.g_date);f.addRow('Peso kg',self.g_weight);f.addRow('Altura cm',self.g_height);f.addRow('',button('Calcular WHO e salvar',self.calculate_growth,True));v.addLayout(f);self.g_result=QTextEdit();self.g_result.setReadOnly(True);v.addWidget(self.g_result);return w
     def calculate_growth(self):
