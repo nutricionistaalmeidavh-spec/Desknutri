@@ -267,7 +267,7 @@ class MainWindow(QMainWindow):
         except Exception as e:show_error(self,'Crescimento WHO',e)
     def maternal(self):
         from nutridesktop.clinical.maternal import gestational_weight_range,maternal_reference
-        w,v=self.page('Materno-infantil','Ganho de peso gestacional e referências estruturadas para gestação/lactação.');f=QFormLayout();self.m_weight=QLineEdit();self.m_height=QLineEdit();self.m_phase=QComboBox();self.m_phase.addItems(['1º trimestre','2º trimestre','3º trimestre','Lactação 0-6 meses']);f.addRow('Peso pré-gestacional kg',self.m_weight);f.addRow('Altura cm',self.m_height);f.addRow('Fase',self.m_phase);f.addRow('',button('Calcular referência',self.calculate_maternal,True));v.addLayout(f);self.m_result=QTextEdit();self.m_result.setReadOnly(True);v.addWidget(self.m_result);return w
+        w,v=self.page('Materno-infantil','Ganho de peso gestacional e referências estruturadas para gestação/lactação.');f=QFormLayout();self.m_weight=QLineEdit();self.m_height=QLineEdit();self.m_age=QLineEdit();self.m_phase=QComboBox();self.m_phase.addItems(['1º trimestre','2º trimestre','3º trimestre','Lactação 0-6 meses']);f.addRow('Peso pré-gestacional kg',self.m_weight);f.addRow('Altura cm',self.m_height);f.addRow('Idade em anos',self.m_age);f.addRow('Fase',self.m_phase);f.addRow('',button('Calcular referência',self.calculate_maternal,True));v.addLayout(f);self.m_result=QTextEdit();self.m_result.setReadOnly(True);v.addWidget(self.m_result);return w
     def calculate_maternal(self):
         try:
             from nutridesktop.clinical.maternal import gestational_weight_range,maternal_reference
@@ -275,7 +275,7 @@ class MainWindow(QMainWindow):
             ht=number(self.m_height.text(),'Altura',100,230)
             bmi=wt/(ht/100)**2
             gain=gestational_weight_range(bmi)
-            ref=maternal_reference(self.m_phase.currentText())
+            ref=maternal_reference(self.m_phase.currentText(),number(self.m_age.text(),'Idade',14,50))
             dri=', '.join(f"{v.nutrient}: {v.value} {v.unit}" for v in ref['dri'].values())
             text=(f"IMC pré-gestacional: {bmi:.1f} ({gain['classification']})\n"
                   f"Ganho total de referência: {gain['gain_min']}–{gain['gain_max']} kg\n"
