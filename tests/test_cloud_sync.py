@@ -89,3 +89,24 @@ def test_local_changes_survive_a_version_conflict(tmp_path: Path):
     with db.transaction() as c:
         assert c.execute("SELECT nome FROM pacientes").fetchone()[0] == "Alteração no desktop"
         assert c.execute("SELECT COUNT(*) FROM nd_sync_outbox").fetchone()[0] == 1
+
+def test_extended_food_and_provenance_roundtrip(tmp_path):
+    from nutridesktop.services.food_sources import import_records
+    db=Database(tmp_path/'source.db');db.initialize()
+    client=InMemoryTransport();session=Session(uuid4().hex,"a"*64,"qa")
+    service=DesktopSync(db,client);service.link(session)
+    import_records(db,"USDA","QA",[{"source_id":"123","descricao":"Alimento QA","vitamina_b12":1.25,"lisina":500}])
+    service.sync(session)
+    remote=next(r for r in client.records.values() if r["entity"]=="alimentos")
+    assert remote["payload"]["values"]["vitamina_b12"]==1.25
+    assert json.loads(remote["payload"]["values"]["nd_source_json"])["source_id"]=="123"
+    # Restore an equivalent remote record into a fresh local mirror, not a second linked source.
+    other=Database(tmp_path/'mirror.db');other.initialize()
+    with other.transaction() as c:
+        from nutridesktop.services.cloud_sync import initialize
+        initialize(c)
+        c.execute("UPDATE nd_sync_scope SET workspace=?",(session.workspace,))
+    DesktopSync(other,client).apply([remote],remote["sequence"],session)
+    with other.connect() as c:
+        assert c.execute("SELECT vitamina_b12 FROM alimentos").fetchone()[0]==1.25
+        assert c.execute("SELECT source_id FROM food_source_records").fetchone()[0]=="123"
