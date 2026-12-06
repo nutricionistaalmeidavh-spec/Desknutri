@@ -31,3 +31,15 @@ def test_growth_rejects_invalid_input_and_separates_bmi_classification():
     assert _classify('bmi',1.5,365*12)=='Sobrepeso'
     assert _classify('bmi',2.5,365)=='Sobrepeso'
     assert _classify('bmi',2.5,365*12)=='Obesidade'
+
+@pytest.mark.parametrize("sex,days,weight,height,indicator,expected",[
+    ("F",365,8.9,None,"weight_age",0),
+    ("F",365,7.0,None,"weight_age",-2),
+    ("M",730,None,87.1,"height_age",0),
+    ("M",730,None,93.2,"height_age",2),
+])
+def test_who_published_reference_points(sex,days,weight,height,indicator,expected):
+    # WHO simplified field tables round to 0.1 kg or cm; allow 0.15 z-score.
+    result=assess(sex,days,weight,height)[indicator]
+    assert result is not None
+    assert result.zscore==pytest.approx(expected,abs=.15)
