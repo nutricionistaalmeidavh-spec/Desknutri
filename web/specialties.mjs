@@ -11,8 +11,12 @@ const packs={
     gastrointestinal:["Gastrointestinal","bristol evacuacoes_dia refluxo constipacao diarreia intolerancias fase_fodmap sintomas alimento_sintoma observacoes"],
     sibo:["SIBO","status subtipo_documentado teste_externo tratamento_informado fase_dietetica gatilhos reintroducoes score_sintomas observacoes"],
 };
-const flags=new Set("lactacao refluxo constipacao diarreia".split(" "));
-const lists=new Set("condicoes barreiras metas_comportamentais suplementos intolerancias sintomas gatilhos reintroducoes".split(" "));
+for(const [slug,fields] of Object.entries({"materno_infantil":"gestacao_multipla idade_gestacional_nascimento_semanas aleitamento_registro idade_corrigida_registro peso_nascimento_kg comprimento_nascimento_cm introducao_textura suplementacao_registrada seguimento_pediatrico","esportiva":"duracao_treino_min intensidade_treino peso_pre_treino_kg peso_pos_treino_kg liquido_treino_ml recuperacao suplementos ciclo_menstrual_registro","bariatrica":"tempo_pos_operatorio volume_refeicao_ml proteina_ingestao_g hidratacao_ingestao_ml vomitos_registro exames_revisados seguimento_equipe","gastrointestinal":"duracao_sintomas diario_alimentar horario_sintomas reintroducoes sinais_alerta_registrados encaminhamento"}))packs[slug][1]+=" "+fields;
+packs.vegetariana=["Vegetarianismo / Veganismo","padrao_alimentar tempo_adesao fontes_proteicas b12_suplementacao fortificados ferro_fontes calcio_fontes omega3_fontes iodo_fontes vitamina_d_registro exames_revisados observacoes"];
+packs.geriatrica=["Nutrição geriátrica","perda_peso_involuntaria_kg periodo_perda_peso apetite mastigacao_degluticao autonomia_alimentar queda_recente forca_preensao_kg circunferencia_panturrilha_cm mobilidade hidratacao_registro suporte_cuidador triagem_externa observacoes"];
+const expandedBounds={duracao_treino_min:[0,1440],peso_pre_treino_kg:[.001,1000],peso_pos_treino_kg:[.001,1000],liquido_treino_ml:[0,30000],volume_refeicao_ml:[0,10000],proteina_ingestao_g:[0,2000],hidratacao_ingestao_ml:[0,30000],perda_peso_involuntaria_kg:[0,1000],forca_preensao_kg:[0,200],circunferencia_panturrilha_cm:[.001,200],idade_gestacional_nascimento_semanas:[0,50],peso_nascimento_kg:[.001,20],comprimento_nascimento_cm:[.001,100]};
+const flags=new Set("lactacao refluxo constipacao diarreia queda_recente".split(" "));
+const lists=new Set("condicoes barreiras metas_comportamentais suplementos intolerancias sintomas gatilhos reintroducoes fontes_proteicas".split(" "));
 const numbers=new Set(("idade_gestacional_semanas peso_pre_gestacional altura_cm peso_atual frequencia_semanal meta_hidratacao_ml "+
     "meta_peso meta_cintura proteina_meta_g sodio_meta_mg potassio_meta_mg fosforo_meta_mg liquidos_meta_ml bristol evacuacoes_dia score_sintomas").split(" "));
 const statuses=["suspeito_registrado","encaminhado","confirmado_por_registro_externo","resolvido"];
@@ -43,6 +47,9 @@ function packField(key,value,store,patientId){
         return field(key,label(key),"select",{options:[["","Sem vínculo"],...options],value:value||""});
     }
     if(flags.has(key))return field(key,label(key),"checkbox",{checked:value===true});
+    if(Object.hasOwn(expandedBounds,key)){
+        const [min,max]=expandedBounds[key];return field(key,label(key),"number",{value:value??"",min,max,step:"any"});
+    }
     if(numbers.has(key)){
         const bristol=key==="bristol",score=key==="score_sintomas";
         return field(key,label(key),"number",{value:value??(bristol?4:score?0:""),min:bristol?1:0,
@@ -53,8 +60,8 @@ function packField(key,value,store,patientId){
 }
 
 const phases=[["1º trimestre",0],["2º trimestre",340],["3º trimestre",452],["Lactação 0-6 meses",500]];
-export function maternalReference(weight,height,phase){
-    if(!(weight>=20&&weight<=300&&height>=100&&height<=230)||!phases.some(([name])=>name===phase)){
+export function maternalReference(weight,height,phase,age=30){
+    if(!(age>=14&&age<=50)||!(weight>=20&&weight<=300&&height>=100&&height<=230)||!phases.some(([name])=>name===phase)){
         throw Error("Confira o peso, a altura e a fase.");
     }
     const bmi=weight/(height/100)**2;
@@ -62,18 +69,18 @@ export function maternalReference(weight,height,phase){
         bmi<30?["Sobrepeso",7,11.5]:["Obesidade",5,9];
     const lactating=phase===phases[3][0];
     return {bmi,category,min,max,energy:phases.find(([name])=>name===phase)[1],
-        iron:lactating?9:27,zinc:lactating?12:11,vitaminC:lactating?120:85};
+        calcium:age<19?1300:1000,iron:lactating?(age<19?10:9):27,zinc:lactating?(age<19?13:12):(age<19?12:11),vitaminC:lactating?(age<19?115:120):(age<19?80:85)};
 }
 function maternalEditor(){
     const result=el("p","","preserve");
     edit("Gestação / lactação",[
-        numeric("weight","Peso pré-gestacional (kg)",null,20,300),numeric("height","Altura (cm)",null,100,230),
+        numeric("weight","Peso pré-gestacional (kg)",null,20,300),numeric("height","Altura (cm)",null,100,230),numeric("age","Idade em anos",null,14,50),
         field("phase","Fase","select",{options:phases.map(([name])=>name)}),
-    ],({weight,height,phase})=>{
-        const ref=maternalReference(weight,height,phase);
+    ],({weight,height,phase,age})=>{
+        const ref=maternalReference(weight,height,phase,age);
         result.textContent="IMC pré-gestacional: "+num(ref.bmi,1)+" · "+ref.category+"\nGanho total de referência: "+
             num(ref.min)+"–"+num(ref.max)+" kg\nEnergia adicional de referência: "+ref.energy+
-            " kcal/dia\nCálcio: 1000 mg · Ferro: "+ref.iron+" mg · Zinco: "+ref.zinc+" mg · Vitamina C: "+ref.vitaminC+" mg";
+            " kcal/dia\nCálcio: "+ref.calcium+" mg · Ferro: "+ref.iron+" mg · Zinco: "+ref.zinc+" mg · Vitamina C: "+ref.vitaminC+" mg";
         edit("Referência para "+phase,[result],()=>{},"Concluir");
     },"Calcular referência");
 }
@@ -127,8 +134,9 @@ export function specialtiesCard(store,patient,atomicAction,atomicEnabled){
             // The activation and the linked note are written with the same cursor.
             return atomic({record_date,payload},()=>{
                 for(const key of lists)if(Object.hasOwn(payload,key))payload[key]=payload[key].split(",").map(value=>value.trim()).filter(Boolean);
+                for(const [key,[min,max]] of Object.entries(expandedBounds))if(payload[key]!=null&&(typeof payload[key]!=="number"||!Number.isFinite(payload[key])||payload[key]<min||payload[key]>max))throw Error(label(key)+": valor inválido.");
                 const record=operation("clinical_pack_records",{pack_slug:slug,record_date,
-                    data_json:JSON.stringify(payload),notes:payload.observacoes},{paciente_id:id});
+                    data_json:JSON.stringify({...latest,...payload}),notes:payload.observacoes},{paciente_id:id});
                 return [...(vals(current).ativo?[]:[activation(slug,true)]),record,
                     operation("timeline_events",{event_type:"pack_clinico",event_date:record_date,title:"Acompanhamento - "+slug,
                         metadata_json:JSON.stringify({pack_slug:slug})},{paciente_id:id,entity_id:record.id})];
