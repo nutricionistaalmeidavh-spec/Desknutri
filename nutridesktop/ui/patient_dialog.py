@@ -172,11 +172,11 @@ class PatientDialog(QDialog):
     def open_growth_context(self):
         p=self.pr.get(self.pid)
         if not p or not p['data_nascimento']:QMessageBox.information(self,'Crescimento','Informe a data de nascimento no cadastro.');return
-        d=QDialog(self);d.setWindowTitle('Crescimento WHO');f=QFormLayout(d);when=QDateEdit();when.setCalendarPopup(True);when.setDate(QDate.currentDate());weight=QLineEdit();height=QLineEdit();result=QLabel();result.setWordWrap(True);f.addRow('Data',when);f.addRow('Peso kg',weight);f.addRow('Altura cm',height);f.addRow('',button('Calcular e registrar',lambda:self._save_growth(d,when,weight,height,result),True));f.addRow('Resultado',result);d.exec()
+        d=QDialog(self);d.setWindowTitle('Crescimento WHO');f=QFormLayout(d);when=QDateEdit();when.setCalendarPopup(True);when.setDate(QDate.currentDate());weight=QLineEdit();height=QLineEdit();result=QLabel();result.setWordWrap(True);f.addRow('Data',when);f.addRow('Peso kg',weight);f.addRow('Comprimento deitado até 730 dias; altura em pé a partir de 731 dias (cm)',height);f.addRow('',button('Calcular e registrar',lambda:self._save_growth(d,when,weight,height,result),True));f.addRow('Resultado',result);d.exec()
     def _save_growth(self,dialog,when,weight,height,result):
         try:
             p=self.pr.get(self.pid);res=self.gs.assess_and_save(self.pid,p['sexo'],p['data_nascimento'],when.date().toString('yyyy-MM-dd'),number(weight.text(),'Peso',0.1,500),number(height.text(),'Altura',20,250));lines=[]
-            for key,obj in res.items():lines.append(f"{key}: z {obj.zscore:.2f}")
+            for key,obj in res.items():lines.append(f"{key}: z {obj.zscore:.2f}" if obj else f"{key}: N/D")
             result.setText('\n'.join(lines) or 'Sem referência aplicável.');self.refresh_timeline()
         except Exception as e:show_error(self,'Crescimento',e)
     def open_maternal_context(self):
