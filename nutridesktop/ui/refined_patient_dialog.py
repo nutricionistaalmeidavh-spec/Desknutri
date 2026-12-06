@@ -402,6 +402,7 @@ class RefinedPatientDialog(CorePatientDialog):
             right.body.addWidget(button("Gestação / lactação", self.open_maternal_context, variant="ghost"))
         right.body.addWidget(button("Exames laboratoriais", self.open_labs, variant="ghost"))
         right.body.addWidget(button("Packs clínicos", self.open_clinical_packs, variant="ghost"))
+        right.body.addWidget(button("Acompanhamento do portal", self.open_portal_followup, variant="ghost"))
         right.body.addWidget(button("Comparação longitudinal", self.show_longitudinal_comparison, variant="ghost"))
         right.body.addWidget(button("Enviar via WhatsApp", self.open_whatsapp, variant="ghost"))
         right.body.addWidget(button("Gerar relatório", lambda: self.tabs.setCurrentIndex(5), variant="ghost"))
