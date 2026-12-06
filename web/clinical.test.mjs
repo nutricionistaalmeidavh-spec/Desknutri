@@ -37,3 +37,10 @@ test("the browser derives the same proof as the P1 desktop client",async()=>{
     assert.equal(await deriveCredential(password,salt.toString("hex")),
         pbkdf2Sync(password,salt,600000,32,"sha256").toString("hex"));
 });
+
+test("unknown nutrients are never presented as measured zero",()=>{
+ const item={payload:{refs:{plano_id:"p",alimento_id:"f"},values:{quantidade_g:100}}};
+ const store={list:entity=>entity==="plano_itens"?[item]:[],get:()=>({payload:{values:{kcal:0,proteina:null,vitamina_b12:2}}})};
+ const totals=planTotals(store,"p");
+ assert.equal(totals.kcal,0);assert.equal(totals.proteina,null);assert.equal(totals.vitamina_b12,2);
+});
