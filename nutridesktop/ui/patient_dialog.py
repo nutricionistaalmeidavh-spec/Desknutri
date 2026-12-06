@@ -10,7 +10,7 @@ from .view_models import age_on,age_label
 from nutridesktop.core.validation import required_text,email,iso_date,number,ValidationError
 from nutridesktop.data.repositories import PatientRepository,AssessmentRepository,PlanRepository,FoodRepository,TimelineRepository,AnamnesisRepository,PhotoRepository,RecipeRepository,AgendaRepository
 from nutridesktop.services.documents import DocumentService
-from nutridesktop.services.plans import plan_nutrients,substitute,target_status,meal_distribution_status
+from nutridesktop.services.plans import plan_nutrient_details, display_nutrient, plan_nutrients,substitute,target_status,meal_distribution_status
 from nutridesktop.services.reports import generate_complete_report
 from nutridesktop.services.charts import patient_evolution_figure
 from nutridesktop.services.growth import GrowthService
@@ -312,11 +312,11 @@ class PatientDialog(QDialog):
     def refresh_plan_summary(self):
         pid=self.selected_plan_id()
         if not pid:return
-        total,meals=plan_nutrients(pid,self.pl);self.plan_total_label.setText(f"{total.get('kcal',0):.0f} kcal  •  Proteína {total.get('proteina',0):.1f} g  •  Carboidratos {total.get('carboidrato',0):.1f} g  •  Lipídios {total.get('lipideos',0):.1f} g")
+        total,meals=plan_nutrient_details(pid,self.pl);self.plan_total_label.setText(f"{display_nutrient(total.get('kcal'), 0)} kcal  •  Proteína {display_nutrient(total.get('proteina'), 1)} g  •  Carboidratos {display_nutrient(total.get('carboidrato'), 1)} g  •  Lipídios {display_nutrient(total.get('lipideos'), 1)} g")
         rows=self.pl.items(pid);self.plan_items.setRowCount(len(rows))
         for r,x in enumerate(rows):
-            name=x['descricao'] or x['recipe_name'] or 'Item';qty=f"{x['quantidade_g'] or 0:g} g" if x['alimento_id'] else f"{x['quantidade_porcoes'] or 0:g} porção(ões)";kcal=(float(x['kcal'] or 0)*float(x['quantidade_g'] or 0)/100) if x['alimento_id'] else ''
-            for c,v in enumerate([x['refeicao'],name,qty,f'{kcal:.0f}' if kcal!='' else 'receita','Alimento' if x['alimento_id'] else 'Receita']):self.plan_items.setItem(r,c,item(v))
+            name=x['descricao'] or x['recipe_name'] or 'Item';qty=f"{x['quantidade_g'] or 0:g} g" if x['alimento_id'] else f"{x['quantidade_porcoes'] or 0:g} porção(ões)";kcal=(float(x['kcal'])*float(x['quantidade_g'] or 0)/100) if x['alimento_id'] and x['kcal'] is not None else ''
+            for c,v in enumerate([x['refeicao'],name,qty,f'{kcal:.0f}' if kcal!='' else ('N/D' if x['alimento_id'] else 'receita'),'Alimento' if x['alimento_id'] else 'Receita']):self.plan_items.setItem(r,c,item(v))
     def suggest_substitutions(self):
         dlg=FoodSearchDialog(self.fr,self,'Alimento de referência');dlg.query.setText(self.food_query.text().strip())
         if dlg.exec()!=QDialog.Accepted or not dlg.selected:return
@@ -343,7 +343,10 @@ class PatientDialog(QDialog):
         if not base or not base['alimento_id']:QMessageBox.information(self,'Substituições','Selecione um alimento simples, não uma receita.');return
         dlg=FoodSearchDialog(self.fr,self,'Selecionar substituição')
         if dlg.exec()!=QDialog.Accepted or not dlg.selected:return
-        base_food=self.fr.get(base['alimento_id']);alt=dlg.selected;base_kcal=float(base_food['kcal'] or 0)*float(base['quantidade_g'] or 0)/100;alt100=float(alt['kcal'] or 0)
+        base_food=self.fr.get(base['alimento_id']);alt=dlg.selected
+        if base_food['kcal'] is None or alt['kcal'] is None or float(alt['kcal'])<=0:
+            QMessageBox.warning(self,'Substituições','Energia indisponível para calcular equivalência.');return
+        base_kcal=float(base_food['kcal'])*float(base['quantidade_g'] or 0)/100;alt100=float(alt['kcal'])
         grams=round(base_kcal/alt100*100,1) if alt100>0 else float(base['quantidade_g'] or 0)
         self.pl.add_substitution(plan_id,base['id'],alt['id'],grams,'Equivalência energética aproximada; ajustar clinicamente quando necessário.')
         QMessageBox.information(self,'Substituições',f"Substituição salva: {alt['descricao']} — {grams:g} g.")
