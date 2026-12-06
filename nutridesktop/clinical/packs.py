@@ -40,6 +40,36 @@ PACK_DEFINITIONS={
         'defaults':{'status':'suspeito_registrado','subtipo_documentado':'','teste_externo':'','tratamento_informado':'','fase_dietetica':'','gatilhos':[],'reintroducoes':[],'score_sintomas':0,'observacoes':''},
     },
 }
+# Keep stable slugs and previous snapshot fields; new entries are opt-in.
+PACK_DEFINITIONS['vegetariana'] = {
+    'label':'Vegetarianismo / Veganismo',
+    'fields':['padrao_alimentar','tempo_adesao','fontes_proteicas','b12_suplementacao','fortificados','ferro_fontes','calcio_fontes','omega3_fontes','iodo_fontes','vitamina_d_registro','exames_revisados','observacoes'],
+    'defaults':{'padrao_alimentar':'','fontes_proteicas':[],'exames_revisados':'','observacoes':''},
+}
+PACK_DEFINITIONS['geriatrica'] = {
+    'label':'Nutrição geriátrica',
+    'fields':['perda_peso_involuntaria_kg','periodo_perda_peso','apetite','mastigacao_degluticao','autonomia_alimentar','queda_recente','forca_preensao_kg','circunferencia_panturrilha_cm','mobilidade','hidratacao_registro','suporte_cuidador','triagem_externa','observacoes'],
+    'defaults':{'queda_recente':False,'observacoes':''},
+}
+EXPANDED_FIELDS = {
+    'esportiva':['duracao_treino_min','intensidade_treino','peso_pre_treino_kg','peso_pos_treino_kg','liquido_treino_ml','recuperacao','suplementos','ciclo_menstrual_registro'],
+    'bariatrica':['tempo_pos_operatorio','volume_refeicao_ml','proteina_ingestao_g','hidratacao_ingestao_ml','vomitos_registro','exames_revisados','seguimento_equipe'],
+    'gastrointestinal':['duracao_sintomas','diario_alimentar','horario_sintomas','reintroducoes','sinais_alerta_registrados','encaminhamento'],
+    'materno_infantil':['gestacao_multipla','idade_gestacional_nascimento_semanas','aleitamento_registro','idade_corrigida_registro','peso_nascimento_kg','comprimento_nascimento_cm','introducao_textura','suplementacao_registrada','seguimento_pediatrico'],
+}
+for slug, fields in EXPANDED_FIELDS.items():
+    definition=PACK_DEFINITIONS[slug]
+    definition['fields'] += [field for field in fields if field not in definition['fields']]
+    definition['defaults'].update({field:None for field in fields if field not in definition['defaults']})
+
+# Input validation bounds only; not reference ranges or diagnostic cutoffs.
+NUMERIC_FIELDS = {
+    'duracao_treino_min':(0,1440),'peso_pre_treino_kg':(0.001,1000),'peso_pos_treino_kg':(0.001,1000),
+    'liquido_treino_ml':(0,30000),'volume_refeicao_ml':(0,10000),'proteina_ingestao_g':(0,2000),
+    'hidratacao_ingestao_ml':(0,30000),'perda_peso_involuntaria_kg':(0,1000),'forca_preensao_kg':(0,200),
+    'circunferencia_panturrilha_cm':(0.001,200),'idade_gestacional_nascimento_semanas':(0,50),
+    'peso_nascimento_kg':(0.001,20),'comprimento_nascimento_cm':(0.001,100),
+}
 
 
 def pack_defaults(slug):

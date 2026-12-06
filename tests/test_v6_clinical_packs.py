@@ -8,7 +8,7 @@ def make_db(tmp_path):
 
 def test_all_v6_pack_definitions_and_sibo_is_non_diagnostic():
     from nutridesktop.clinical.packs import PACK_DEFINITIONS,pack_defaults,SIBO_STATUSES
-    assert set(PACK_DEFINITIONS)=={'materno_infantil','esportiva','metabolica','renal','bariatrica','gastrointestinal','sibo'}
+    assert set(PACK_DEFINITIONS)>={'materno_infantil','esportiva','metabolica','renal','bariatrica','gastrointestinal','sibo'}
     assert 'diagnostico_automatico' not in pack_defaults('sibo')
     assert SIBO_STATUSES==('suspeito_registrado','encaminhado','confirmado_por_registro_externo','resolvido')
     for slug in PACK_DEFINITIONS:

@@ -56,10 +56,15 @@ class ComparisonStatCard(QFrame):
 
         title = QLabel(label)
         title.setObjectName("metricLabel")
+        title.setWordWrap(True)
         value = QLabel(self._pair(first, last, unit))
         value.setObjectName("comparisonValue")
+        value.setWordWrap(True)
         delta = QLabel(self._delta(first, last, unit if delta_unit is None else delta_unit))
         delta.setObjectName("comparisonDelta")
+        delta.setAccessibleName(f"Variação de {label}: {delta.text()}")
+        delta.setToolTip("Variação entre avaliações; interpretar conforme o objetivo clínico individual.")
+        delta.setWordWrap(True)
         lay.addWidget(title)
         lay.addWidget(value)
         lay.addWidget(delta)
@@ -102,7 +107,9 @@ class PatientEvolutionCard(Card):
         title_box.addWidget(section_title("Evolução"))
         title_box.addWidget(muted("Compare as avaliações registradas do paciente."))
         header.addLayout(title_box, 1)
-        header.addWidget(muted(self._range_label()))
+        period = muted(self._range_label())
+        period.setAccessibleName("Período de comparação")
+        header.addWidget(period)
         self.body.addLayout(header)
 
         self._build_comparison_cards()
@@ -118,6 +125,7 @@ class PatientEvolutionCard(Card):
             lay.setContentsMargins(0, 6, 0, 0)
             self.tab_layouts[key] = lay
             self.chart_tabs.addTab(page, label)
+            page.setAccessibleName(f"Gráfico de {label}")
         self.body.addWidget(self.chart_tabs)
 
         app = QApplication.instance()
@@ -176,8 +184,8 @@ class PatientEvolutionCard(Card):
                     delta_unit,
                     self,
                 ),
-                0,
-                col,
+                col // 3,
+                col % 3,
             )
         self.body.addLayout(grid)
 
@@ -402,6 +410,7 @@ class RefinedPatientDialog(CorePatientDialog):
             right.body.addWidget(button("Gestação / lactação", self.open_maternal_context, variant="ghost"))
         right.body.addWidget(button("Exames laboratoriais", self.open_labs, variant="ghost"))
         right.body.addWidget(button("Packs clínicos", self.open_clinical_packs, variant="ghost"))
+        right.body.addWidget(button("Acompanhamento do portal", self.open_portal_followup, variant="ghost"))
         right.body.addWidget(button("Comparação longitudinal", self.show_longitudinal_comparison, variant="ghost"))
         right.body.addWidget(button("Enviar via WhatsApp", self.open_whatsapp, variant="ghost"))
         right.body.addWidget(button("Gerar relatório", lambda: self.tabs.setCurrentIndex(5), variant="ghost"))

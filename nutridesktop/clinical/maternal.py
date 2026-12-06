@@ -5,9 +5,15 @@ ENERGY_EXTRA={'1º trimestre':0,'2º trimestre':340,'3º trimestre':452,'Lactaç
 def gestational_weight_range(pre_bmi):
     for name,lo,hi,gmin,gmax in FAIXAS:
         if lo<=pre_bmi<hi:return {'classification':name,'gain_min':gmin,'gain_max':gmax}
-def maternal_reference(phase):
-    if phase.startswith('Lactação'):return {'energy_extra_kcal':ENERGY_EXTRA[phase],'dri':recommendations(30,'F',lactating=True)}
-    return {'energy_extra_kcal':ENERGY_EXTRA[phase],'dri':recommendations(30,'F',pregnant=True)}
+def maternal_reference(phase, age=None):
+    # Do not infer an adult DRI when age is missing or outside the supported population.
+    from math import isfinite
+    if age is not None:
+        age=float(age)
+        if not isfinite(age) or not 14<=age<=50:raise ValueError('Referências de gestação/lactação disponíveis para 14–50 anos.')
+    def refs(**kwargs):return recommendations(age,'F',**kwargs) if age is not None else {}
+    if phase.startswith('Lactação'):return {'energy_extra_kcal':ENERGY_EXTRA[phase],'dri':refs(lactating=True)}
+    return {'energy_extra_kcal':ENERGY_EXTRA[phase],'dri':refs(pregnant=True)}
 
 def gestational_weight_progress(pre_weight,current_weight,pre_bmi):
     pre=float(pre_weight);current=float(current_weight);bmi=float(pre_bmi)

@@ -1,0 +1,16 @@
+{
+  "name": "nutridesk-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "read-excel-file": "9.3.20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

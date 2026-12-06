@@ -227,7 +227,7 @@ class PlanRepository(BaseRepo):
     def items(self,plan_id):
         with self.db.connect() as c:
             return c.execute("""SELECT pi.*,a.descricao,a.kcal,a.proteina,a.lipideos,a.carboidrato,a.fibra,
-                a.calcio,a.ferro,a.zinco,a.magnesio,a.vitamina_c,a.sodio,a.potassio,r.nome recipe_name
+                a.calcio,a.ferro,a.zinco,a.magnesio,a.vitamina_c,a.sodio,a.potassio,a.fosforo,a.cobre,a.tiamina,a.riboflavina,a.piridoxina,a.niacina,a.vitamina_a_rae,a.vitamina_d,a.vitamina_e,a.vitamina_k,a.vitamina_b12,a.folato,a.selenio,a.triptofano,a.treonina,a.isoleucina,a.leucina,a.lisina,a.metionina,a.cistina,a.fenilalanina,a.tirosina,a.valina,a.histidina,a.acido_linoleico,a.acido_alfa_linolenico,a.epa,a.dha,r.nome recipe_name
                 FROM plano_itens pi LEFT JOIN alimentos a ON a.id=pi.alimento_id
                 LEFT JOIN receitas r ON r.id=pi.receita_id WHERE pi.plano_id=? ORDER BY pi.id""",(plan_id,)).fetchall()
     def add_substitution(self,plan_id,plan_item_id,alternative_food_id,grams,note=""):
@@ -436,9 +436,11 @@ class ClinicalPackRepository(BaseRepo):
         with self.db.transaction() as c:c.execute("UPDATE patient_clinical_packs SET ativo=0,deactivated_at=CURRENT_TIMESTAMP WHERE paciente_id=? AND pack_slug=?",(pid,slug))
     def active(self,pid):
         with self.db.connect() as c:return c.execute("SELECT * FROM patient_clinical_packs WHERE paciente_id=? AND ativo=1 ORDER BY pack_slug",(pid,)).fetchall()
-    def save_record(self,pid,slug,data,record_date=None,notes=""):
+    def save_record(self,pid,slug,data,record_date=None,notes="",*,activate=False):
         day=record_date or date.today().isoformat();payload=json.dumps(data,ensure_ascii=False,default=str)
         with self.db.transaction() as c:
+            if activate:
+                c.execute("INSERT INTO patient_clinical_packs(paciente_id,pack_slug,ativo) VALUES(?,?,1) ON CONFLICT(paciente_id,pack_slug) DO UPDATE SET ativo=1,deactivated_at=NULL",(pid,slug))
             cur=c.execute("INSERT INTO clinical_pack_records(paciente_id,pack_slug,record_date,data_json,notes) VALUES(?,?,?,?,?)",(pid,slug,day,payload,notes));rid=cur.lastrowid
             c.execute("INSERT INTO timeline_events(paciente_id,event_type,event_date,title,entity_id,metadata_json) VALUES(?,?,?,?,?,?)",(pid,'pack_clinico',day,f'Acompanhamento - {slug}',rid,json.dumps({'pack_slug':slug},ensure_ascii=False)));return rid
     def records(self,pid,slug=None):

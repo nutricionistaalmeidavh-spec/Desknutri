@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["NUTRIDESKTOP_DATA_DIR"] = str(Path("qa-output/isolated-data").resolve())
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
+from nutridesktop.ui_kit.theme import ThemeManager
 from nutridesktop.data.database import db
 from nutridesktop.data.repositories import (
     PatientRepository, AssessmentRepository, AnamnesisRepository,
@@ -18,7 +20,7 @@ from nutridesktop.data.repositories import (
 from nutridesktop.services.app_settings import AppSettings
 from nutridesktop.services.reports import _identity, generate_complete_report, generate_from_template
 from nutridesktop.services.plan_documents import generate_plan_pdf
-from nutridesktop.ui.main_window import MainWindow
+from nutridesktop.ui.application_window import MainWindow
 from nutridesktop.ui.refined_patient_dialog import RefinedPatientDialog
 
 OUT = Path("qa-output")
@@ -113,7 +115,19 @@ for i, (name, sex, birth, note) in enumerate(personas):
 require(len(patients.list()) == len(personas), "Pacientes não persistidos")
 
 app = QApplication.instance() or QApplication([])
-window = MainWindow()
+os.environ["NUTRIDESK_REDUCE_MOTION"] = "1"  # capture settled widgets, not intermediate frames
+manager = ThemeManager(app, QSettings(str((OUT/"qa-ui.ini").resolve()), QSettings.IniFormat))
+app.setProperty("theme_manager", manager)
+manager.apply("premium-rose-healthcare", persist=False)
+
+class VisualQAWindow(MainWindow):
+    # Disable network calls and automatic backups in the isolated visual run only.
+    def _auto_update_check(self):
+        pass
+    def _startup_backup(self):
+        pass
+
+window = VisualQAWindow()
 window.resize(1440, 900)
 window.show()
 app.processEvents()
@@ -128,6 +142,24 @@ for page in ("Dashboard","Pacientes","Agenda","Biblioteca","Configurações","Cu
         window.show_page(page)
         screenshot("page-"+page.replace("/","-"), window)
     check("Tela "+page, open_page)
+def compact_shell():
+    window.resize(1280, 800)
+    window.show_page("Dashboard")
+    window.toggle_sidebar()
+    require(window.sidebar_collapsed, "Menu não recolheu")
+    screenshot("compact-dashboard-collapsed", window)
+    window.show_page("Agenda")
+    window._agenda_quick_range(7)
+    require(window.ag_start.date().daysTo(window.ag_end.date()) == 6, "Intervalo de agenda incorreto")
+    screenshot("compact-agenda-seven-days", window)
+    window.toggle_sidebar()
+    manager.apply("professional-data-clinic", persist=False)
+    screenshot("compact-agenda-dark", window)
+    manager.apply("premium-soft-healthcare", persist=False)
+    screenshot("compact-agenda-green", window)
+    manager.apply("premium-rose-healthcare", persist=False)
+    window.resize(1440, 900)
+check("Shell compacto e temas", compact_shell)
 for pid, persona in zip(ids, personas):
     def patient_flow(pid=pid, persona=persona):
         dlg = RefinedPatientDialog(pid, window)

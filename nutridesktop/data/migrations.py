@@ -149,6 +149,45 @@ Migration(15,"patient_archiving",r'''
 ALTER TABLE pacientes ADD COLUMN arquivado_em TEXT;
 CREATE INDEX IF NOT EXISTS idx_patients_archived_at ON pacientes(arquivado_em);
 '''),
+Migration(16,"food_source_provenance",r'''
+CREATE TABLE IF NOT EXISTS food_source_records(
+ food_id INTEGER NOT NULL UNIQUE REFERENCES alimentos(id) ON DELETE CASCADE,
+ source TEXT NOT NULL, source_id TEXT NOT NULL, edition TEXT NOT NULL,
+ payload_sha256 TEXT NOT NULL, imported_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(source,source_id,edition)
+);
+'''),
+Migration(17,"advanced_nutrient_columns",r'''
+ALTER TABLE alimentos ADD COLUMN vitamina_a_rae REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_d REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_e REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_k REAL;
+ALTER TABLE alimentos ADD COLUMN vitamina_b12 REAL;
+ALTER TABLE alimentos ADD COLUMN folato REAL;
+ALTER TABLE alimentos ADD COLUMN selenio REAL;
+ALTER TABLE alimentos ADD COLUMN triptofano REAL;
+ALTER TABLE alimentos ADD COLUMN treonina REAL;
+ALTER TABLE alimentos ADD COLUMN isoleucina REAL;
+ALTER TABLE alimentos ADD COLUMN leucina REAL;
+ALTER TABLE alimentos ADD COLUMN lisina REAL;
+ALTER TABLE alimentos ADD COLUMN metionina REAL;
+ALTER TABLE alimentos ADD COLUMN cistina REAL;
+ALTER TABLE alimentos ADD COLUMN fenilalanina REAL;
+ALTER TABLE alimentos ADD COLUMN tirosina REAL;
+ALTER TABLE alimentos ADD COLUMN valina REAL;
+ALTER TABLE alimentos ADD COLUMN histidina REAL;
+ALTER TABLE alimentos ADD COLUMN acido_linoleico REAL;
+ALTER TABLE alimentos ADD COLUMN acido_alfa_linolenico REAL;
+ALTER TABLE alimentos ADD COLUMN epa REAL;
+ALTER TABLE alimentos ADD COLUMN dha REAL;
+'''),
+Migration(18,"portal_read_cache",r'''
+CREATE TABLE IF NOT EXISTS portal_patient_cache(
+ paciente_id INTEGER PRIMARY KEY REFERENCES pacientes(id) ON DELETE CASCADE,
+ workspace TEXT NOT NULL, remote_patient_id TEXT NOT NULL,
+ payload_json TEXT NOT NULL, refreshed_at TEXT NOT NULL
+);
+'''),
 ]
 
 def current_version(conn: sqlite3.Connection) -> int:

@@ -24,3 +24,5 @@ server_secret.txt
 licenses.db
 config/license_public_key.pem
 .nutridesktop_v4_backup/
+
+web/node_modules/

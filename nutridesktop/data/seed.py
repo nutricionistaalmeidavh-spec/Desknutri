@@ -11,22 +11,44 @@ def _num(v):
     if v is None:return None
     v=str(v).strip()
     if v in ('','NA','Tr','*'):return None
-    try:return float(v.replace(',','.'))
+    try:
+        from math import isfinite
+        number=float(v.replace(',','.'))
+        return number if isfinite(number) and number>=0 else None
     except ValueError:return None
 
 def seed_taco(database:Database=db):
+    """Keep original food IDs and annotate only unambiguous TACO records."""
+    import hashlib
+    import json
+    from nutridesktop.services.food_sources import COLUMNS
     path=resource_dir()/'data'/'alimentos_taco.csv'
     if not path.exists():return 0
+    edition='bundled-'+hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    fields=('categoria','descricao')+COLUMNS
+    inserted=0
     with database.transaction() as c:
-        if c.execute('SELECT COUNT(*) FROM alimentos').fetchone()[0]>0:return 0
-        rows=[]
+        empty=c.execute('SELECT COUNT(*) FROM alimentos').fetchone()[0]==0
         with path.open(encoding='utf-8') as f:
             reader=csv.reader(f);next(reader,None)
             for row in reader:
                 if len(row)<28:continue
-                rows.append((row[1].strip(),row[2].strip(),_num(row[4]),_num(row[6]),_num(row[7]),_num(row[9]),_num(row[10]),_num(row[12]),_num(row[13]),_num(row[15]),_num(row[16]),_num(row[17]),_num(row[18]),_num(row[19]),_num(row[20]),_num(row[24]),_num(row[25]),_num(row[26]),_num(row[27]),_num(row[28] if len(row)>28 else None)))
-        c.executemany('''INSERT INTO alimentos(categoria,descricao,kcal,proteina,lipideos,carboidrato,fibra,calcio,magnesio,fosforo,ferro,sodio,potassio,cobre,zinco,tiamina,riboflavina,piridoxina,niacina,vitamina_c) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',rows)
-        return len(rows)
+                values=(row[1].strip(),row[2].strip(),_num(row[4]),_num(row[6]),_num(row[7]),_num(row[9]),_num(row[10]),_num(row[12]),_num(row[13]),_num(row[15]),_num(row[16]),_num(row[17]),_num(row[18]),_num(row[19]),_num(row[20]),_num(row[24]),_num(row[25]),_num(row[26]),_num(row[27]),_num(row[28] if len(row)>28 else None))
+                source_id=row[0].strip()
+                if not source_id:continue
+                if empty:
+                    food_id=c.execute('INSERT INTO alimentos('+','.join(fields)+') VALUES('+','.join('?' for _ in fields)+')',values).lastrowid
+                    inserted+=1
+                else:
+                    if c.execute('SELECT 1 FROM food_source_records WHERE source=? AND source_id=? AND edition=?',('TACO',source_id,edition)).fetchone():continue
+                    matched=c.execute("SELECT id FROM alimentos WHERE origem='TACO' AND "+' AND '.join(k+' IS ?' for k in fields),values).fetchall()
+                    if len(matched)!=1:continue
+                    food_id=matched[0][0]
+                    if c.execute('SELECT 1 FROM food_source_records WHERE food_id=?',(food_id,)).fetchone():continue
+                normalized={'source_id':source_id,**dict(zip(fields,values))}
+                digest=hashlib.sha256(json.dumps(normalized,sort_keys=True,ensure_ascii=False,allow_nan=False).encode('utf-8')).hexdigest()
+                c.execute('INSERT INTO food_source_records(food_id,source,source_id,edition,payload_sha256) VALUES(?,?,?,?,?)',(food_id,'TACO',source_id,edition,digest))
+    return inserted
 
 def seed_legacy_content(database:Database=db):
     try:import content_seed

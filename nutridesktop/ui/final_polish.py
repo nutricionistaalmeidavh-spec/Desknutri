@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import os
-
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QTimer
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from nutridesktop.services.auto_backup import BackupPolicy
 from nutridesktop.ui_kit.components import SaveStateLabel
 
-PAGE_TRANSITION_MS = 180
+from nutridesktop.ui_kit.motion import MotionPreference, PAGE_TRANSITION_MS
+
 SAVE_FEEDBACK_MS = 220
 SAVE_FEEDBACK_VISIBLE_MS = 1800
 
@@ -40,7 +39,7 @@ class FinalPolishMixin:
         return result
 
     def _motion_reduced(self) -> bool:
-        return os.environ.get("NUTRIDESK_REDUCE_MOTION", "").strip() in {"1", "true", "yes"}
+        return MotionPreference().reduced()
 
     def _fade_in(self, widget, duration: int, start_opacity: float = 0.65):
         if self._motion_reduced() or widget is None:
@@ -50,6 +49,8 @@ class FinalPolishMixin:
         if previous is not None:
             previous.stop()
 
+        if widget.graphicsEffect() is not None and previous is None:
+            return  # não substitui efeitos de outros componentes
         effect = QGraphicsOpacityEffect(widget)
         effect.setOpacity(start_opacity)
         widget.setGraphicsEffect(effect)
