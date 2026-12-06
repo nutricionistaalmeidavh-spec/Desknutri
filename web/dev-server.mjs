@@ -31,7 +31,7 @@ export function createWebServer(upstream) {
             if (url.pathname.startsWith("/api/v1/sync/")||url.pathname.startsWith("/api/v1/portal/")) {
                 if (!target) return send(response,503,{error:"sync_upstream_required"});
                 const apiPath=/^\/api\/v1\/sync\/(?:account\/(?:challenge|register|login|logout)|session|pull|push(?:-atomic)?|files\/[a-f0-9]{64})$/;
-                const portalPath=/^\/api\/v1\/portal\/(?:patient\/(?:plan|entry)|clinic\/[a-f0-9]{32}\/(?:grant|plan|entries|revoke|photo))$/;
+                const portalPath=/^\/api\/v1\/portal\/(?:patient\/(?:plan|entry|entries)|clinic\/[a-f0-9]{32}\/(?:grant|plan|entries|revoke|photo))$/;
                 if (!apiPath.test(url.pathname)&&!portalPath.test(url.pathname)) return send(response,404,{error:"not_found"});
                 if (!["GET","POST","PUT"].includes(request.method)) return send(response,405,{error:"method"});
                 const endpoint=new URL(url.pathname+url.search,target);
