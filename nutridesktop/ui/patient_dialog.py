@@ -184,7 +184,7 @@ class PatientDialog(QDialog):
         d=QDialog(self);d.setWindowTitle('Gestação e lactação');f=QFormLayout(d);pre=QLineEdit();height=QLineEdit();phase=QComboBox();phase.addItems(['1º trimestre','2º trimestre','3º trimestre','Lactação 0-6 meses']);out=QLabel();out.setWordWrap(True)
         def calc():
             try:
-                bmi=number(pre.text(),'Peso pré-gestacional',20,300)/(number(height.text(),'Altura',100,230)/100)**2;rg=gestational_weight_range(bmi);ref=maternal_reference(phase.currentText());out.setText(f"IMC pré-gestacional: {bmi:.1f}\nClassificação: {rg['classification']}\nGanho recomendado: {rg['gain_min']}–{rg['gain_max']} kg\nEnergia adicional: {ref['energy_extra_kcal']} kcal/dia")
+                bmi=number(pre.text(),'Peso pré-gestacional',20,300)/(number(height.text(),'Altura',100,230)/100)**2;rg=gestational_weight_range(bmi);ref=maternal_reference(phase.currentText(),age_on(self.pr.get(self.pid)['data_nascimento']));out.setText(f"IMC pré-gestacional: {bmi:.1f}\nClassificação: {rg['classification']}\nGanho recomendado: {rg['gain_min']}–{rg['gain_max']} kg\nEnergia adicional: {ref['energy_extra_kcal']} kcal/dia\nReferências por idade: "+(', '.join(f"{v.nutrient}: {v.value} {v.unit}" for v in ref['dri'].values()) or 'Idade não informada'))
             except Exception as e:show_error(self,'Materno-infantil',e)
         f.addRow('Peso pré-gestacional kg',pre);f.addRow('Altura cm',height);f.addRow('Fase',phase);f.addRow('',button('Calcular referência',calc,True));f.addRow('Referência',out);d.exec()
     def profile_tab(self):
