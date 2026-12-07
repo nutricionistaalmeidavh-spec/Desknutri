@@ -1,8 +1,8 @@
 from __future__ import annotations
 from dataclasses import dataclass,asdict
 
-# Release build for 6.5.6 (CHANGELOG.md synchronized).
-APP_VERSION = "6.5.6"
+# Release build for 6.6.0 (CHANGELOG.md synchronized).
+APP_VERSION = "6.6.0"
 SCHEMA_VERSION = 18
 CLINICAL_CONTENT_VERSION = "2026.08"
 WHO_ENGINE_VERSION = "pygrowthstandards-0.1.3"

@@ -1,3 +1,11 @@
+# NutriDesktop 6.6.0 — Interface clínica e evolução nutricional
+
+- Interface renovada com hierarquia visual, superfícies diferenciadas e ícones locais; controles de seleção, calendário e campos numéricos modernizados.
+- Dashboard, agenda, prontuário e plano alimentar com informações clínicas e nutricionais em destaque.
+- Indicadores de energia e macronutrientes preservam os cálculos existentes e sinalizam dados indisponíveis.
+- Mantém o funcionamento local e as funcionalidades clínicas atuais, incluindo as ações avançadas do plano e o acompanhamento do portal.
+- Inclui as melhorias clínicas e de persistência integradas à main desde a versão 6.5.6 (schema atual 18); backup e atualização opcional preservados.
+
 # NutriDesktop 6.5.6 — Prontuário legível em Windows e notebooks
 
 - Corrige fundo escuro não intencional em Avaliações, Consulta e demais abas do prontuário, preservando os rótulos e o contraste do tema selecionado.
