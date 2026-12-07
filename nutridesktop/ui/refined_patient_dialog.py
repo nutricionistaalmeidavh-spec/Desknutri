@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from .common import button
-from .design_system import Card, StatCard, muted, section_title
+from .design_system import Card, StatCard, muted, section_title, domain_heading
 from .patient_dialog import PatientDialog as CorePatientDialog
 from .view_models import age_label, age_on
 from nutridesktop.services.charts import (
@@ -97,14 +97,14 @@ class PatientEvolutionCard(Card):
     """
 
     def __init__(self, assessments, parent=None):
-        super().__init__(parent)
+        super().__init__(parent, level="raised")
         self.assessments = list(assessments)
         self.canvases = {}
 
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
-        title_box.addWidget(section_title("Evolução"))
+        title_box.addWidget(domain_heading("Evolução corporal", "chart-no-axes-combined"))
         title_box.addWidget(muted("Compare as avaliações registradas do paciente."))
         header.addLayout(title_box, 1)
         period = muted(self._range_label())
@@ -341,6 +341,7 @@ class RefinedPatientDialog(CorePatientDialog):
         active_plan = next((plan for plan in plans if plan["status"] == "Ativo"), None)
         timeline = self.tr.list(self.pid)
 
+        lay.addWidget(domain_heading("Resumo clínico e nutricional", "stethoscope"))
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
@@ -348,7 +349,7 @@ class RefinedPatientDialog(CorePatientDialog):
             StatCard(
                 "Peso",
                 f"{measurement['peso']:.1f} kg" if measurement and measurement["peso"] is not None else "—",
-                measurement_origin,
+                measurement_origin, glyph="chart-no-axes-combined",
             ),
             0,
             0,
@@ -366,13 +367,13 @@ class RefinedPatientDialog(CorePatientDialog):
             StatCard(
                 "Gordura corporal",
                 f"{latest['pg_final']:.1f}%" if latest and latest["pg_final"] is not None else "—",
-                "Composição corporal",
+                "Composição corporal", glyph="chart-no-axes-combined",
             ),
             0,
             2,
         )
         grid.addWidget(
-            StatCard("Plano atual", active_plan["nome"] if active_plan else "Nenhum", "Plano alimentar"),
+            StatCard("Plano atual", active_plan["nome"] if active_plan else "Nenhum", "Plano alimentar", glyph="apple", level="raised"),
             0,
             3,
         )
@@ -384,7 +385,7 @@ class RefinedPatientDialog(CorePatientDialog):
         cols = QHBoxLayout()
         cols.setSpacing(12)
         left = Card()
-        left.body.addWidget(section_title("Linha do tempo clínica"))
+        left.body.addWidget(domain_heading("Linha do tempo clínica", "clipboard-list"))
         if timeline:
             for event in timeline[:8]:
                 detail = str(event.get("event_type", "")).replace("_", " ").capitalize()
@@ -401,8 +402,8 @@ class RefinedPatientDialog(CorePatientDialog):
             )
         cols.addWidget(left, 2)
 
-        right = Card()
-        right.body.addWidget(section_title("Ações clínicas"))
+        right = Card(soft=True)
+        right.body.addWidget(domain_heading("Ações clínicas", "stethoscope"))
         patient_age = age_on(p["data_nascimento"]) if p else None
         if patient_age is not None and patient_age <= 19:
             right.body.addWidget(button("Crescimento WHO", self.open_growth_context, variant="ghost"))

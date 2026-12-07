@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QMessageBox,
     QScrollArea,
     QStackedWidget,
@@ -33,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from .common import button, item
-from .design_system import Card, EmptyState, StatCard, muted, section_title
+from .design_system import Card, EmptyState, StatCard, muted, section_title, domain_heading, domain_icon
 from .view_models import NAV_GROUPS, age_label
 from nutridesktop.services.pending_actions import collect_pending_actions
 from nutridesktop.services.plans import recipe_nutrient_details, display_nutrient
@@ -322,12 +323,22 @@ class UiRefinementMixin:
         pending_actions = collect_pending_actions(self.pr.db, today)
         objectives = self.ag.objective_distribution()
 
+        hero = Card(level="hero")
         quick = QHBoxLayout()
-        day = muted(QLocale(QLocale.Portuguese, QLocale.Brazil).toString(QDate.currentDate(), "dddd, d MMMM yyyy"))
-        quick.addWidget(day, 1)
+        quick.addWidget(domain_icon("apple", 36))
+        intro = QVBoxLayout()
+        eyebrow = QLabel("CONSULTÓRIO NUTRICIONAL")
+        eyebrow.setObjectName("eyebrow")
+        intro.addWidget(eyebrow)
+        title = QLabel("Seu dia de atendimentos")
+        title.setObjectName("heroTitle")
+        intro.addWidget(title)
+        intro.addWidget(muted(QLocale(QLocale.Portuguese, QLocale.Brazil).toString(QDate.currentDate(), "dddd, d MMMM yyyy")))
+        quick.addLayout(intro, 1)
         quick.addWidget(button("Atualizar painel", lambda: self.show_page("Dashboard"), variant="ghost"))
         quick.addWidget(button("Nova consulta", self.new_consultation, variant="primary"))
-        v.addLayout(quick)
+        hero.body.addLayout(quick)
+        v.addWidget(hero)
         stats = QGridLayout()
         stats.setHorizontalSpacing(10)
         stats.setVerticalSpacing(10)
@@ -338,7 +349,8 @@ class UiRefinementMixin:
             ("Pendências", len(pending_actions), "Ações que pedem atenção"),
         ]
         for index, data in enumerate(values):
-            stats.addWidget(StatCard(*data), 0, index)
+            glyph = ("calendar-days", "users", "chart-no-axes-combined", "clipboard-list")[index]
+            stats.addWidget(StatCard(*data, glyph=glyph, level="raised" if index == 0 else None), 0, index)
         v.addLayout(stats)
 
         operational = QGridLayout()
@@ -347,9 +359,9 @@ class UiRefinementMixin:
         operational.setColumnStretch(0, 2)
         operational.setColumnStretch(1, 1)
 
-        agenda_card = Card()
+        agenda_card = Card(level="raised")
         agenda_head = QHBoxLayout()
-        agenda_head.addWidget(section_title("Agenda de hoje"))
+        agenda_head.addWidget(domain_heading("Agenda de hoje", "calendar-days"))
         agenda_head.addStretch()
         agenda_head.addWidget(button("Ver agenda", lambda: self.show_page("Agenda"), variant="ghost", compact=True))
         agenda_card.body.addLayout(agenda_head)
@@ -359,7 +371,8 @@ class UiRefinementMixin:
                 layout = QHBoxLayout(row)
                 layout.setContentsMargins(0, 3, 0, 3)
                 time_label = QLabel(str(appointment["hora"]))
-                time_label.setFixedWidth(54)
+                time_label.setFixedWidth(64)
+                time_label.setObjectName("appointmentTime")
                 patient_label = QLabel(str(appointment["paciente_nome"]))
                 patient_label.setWordWrap(True)
                 layout.addWidget(time_label)
@@ -372,8 +385,8 @@ class UiRefinementMixin:
             agenda_card.body.addWidget(muted("Nenhuma consulta agendada para hoje."))
         operational.addWidget(agenda_card, 0, 0)
 
-        pending_card = Card()
-        pending_card.body.addWidget(section_title("Pendências clínicas"))
+        pending_card = Card(soft=True)
+        pending_card.body.addWidget(domain_heading("Pendências clínicas", "clipboard-list"))
         if pending_actions:
             for action in pending_actions[:4]:
                 title = QLabel(f"{action['patient_name']} • {action['title']}")
@@ -391,7 +404,7 @@ class UiRefinementMixin:
 
         recent_card = Card()
         recent_head = QHBoxLayout()
-        recent_head.addWidget(section_title("Pacientes recentes"))
+        recent_head.addWidget(domain_heading("Pacientes recentes", "users"))
         recent_head.addStretch()
         recent_head.addWidget(button("Ver pacientes", lambda: self.show_page("Pacientes"), variant="ghost", compact=True))
         recent_card.body.addLayout(recent_head)
@@ -411,7 +424,7 @@ class UiRefinementMixin:
         operational.addWidget(recent_card, 1, 0)
 
         returns_card = Card()
-        returns_card.body.addWidget(section_title("Próximos retornos"))
+        returns_card.body.addWidget(domain_heading("Próximos retornos", "calendar-days"))
         returns = [a for a in upcoming if a["data"] > today_s]
         if returns:
             for appointment in returns[:6]:
@@ -430,15 +443,23 @@ class UiRefinementMixin:
         insights = QHBoxLayout()
         insights.setSpacing(12)
         distribution = Card()
-        distribution.body.addWidget(section_title("Distribuição de objetivos"))
+        distribution.body.addWidget(domain_heading("Objetivos nutricionais", "chart-no-axes-combined"))
         total = sum(objectives.values())
         if objectives and total:
             for name, count in objectives.items():
                 distribution.body.addWidget(QLabel(f"{name}: {(count / total * 100):.0f}% ({count})"))
+                bar = QProgressBar()
+                bar.setObjectName("objectiveBar")
+                bar.setRange(0, 100)
+                bar.setValue(round(count / total * 100))
+                bar.setTextVisible(False)
+                bar.setFixedHeight(8)
+                bar.setAccessibleName(f"{name}: {count} registros")
+                distribution.body.addWidget(bar)
         else:
             distribution.body.addWidget(muted("Os objetivos aparecerão após as consultas guiadas."))
         adherence = Card()
-        adherence.body.addWidget(section_title("Adesão aos planos"))
+        adherence.body.addWidget(domain_heading("Adesão aos planos", "apple"))
         adherence.body.addWidget(
             EmptyState("Sem dados de adesão", "Sem dados suficientes de acompanhamento para calcular adesão.")
         )
